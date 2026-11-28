@@ -1,0 +1,6 @@
+#!/bin/bash
+set -e
+launchctl unload /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || true
+launchctl load -w /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || true
+if [ -x /var/jb/usr/bin/uicache ]; then /var/jb/usr/bin/uicache -a >/dev/null 2>&1 || true; fi
+exit 0

@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang lld
-          clang --version | head -3
+          clang --version | head -2
 
       - name: Fetch iPhoneOS SDK
         run: |
@@ -30,22 +30,27 @@ jobs:
           git sparse-checkout set iPhoneOS16.5.sdk
           du -sh iPhoneOS16.5.sdk
 
-      - name: Build Go core as static archive
+      - name: Build Go daemon (for deb)
+        run: |
+          mkdir -p deb/usr/libexec
+          cd server
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../deb/usr/libexec/dshd .
+          ls -la ../deb/usr/libexec/dshd
+
+      - name: Build Go archive (for app)
         run: |
           set -e
           export SDK="$RUNNER_TEMP/sdks/iPhoneOS16.5.sdk"
           export CC="clang -target arm64-apple-ios15.0 -isysroot $SDK -miphoneos-version-min=15.0"
           cd server
-          echo "== try GOOS=ios =="
-          if CGO_ENABLED=1 GOOS=ios GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a . 2>build_ios.log; then
-            echo "ios build ok"
+          if CGO_ENABLED=1 GOOS=ios GOARCH=arm64 go build -tags lib -trimpath -buildmode=c-archive -o ../app/libdsh.a . 2>ios.log; then
+            echo "ios archive ok"
           else
-            echo "ios build failed, fallback to darwin"
-            tail -30 build_ios.log || true
-            CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a .
+            echo "ios failed, fallback darwin"
+            tail -20 ios.log || true
+            CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -tags lib -trimpath -buildmode=c-archive -o ../app/libdsh.a .
           fi
           ls -la ../app/libdsh.a ../app/libdsh.h
-          head -20 ../app/libdsh.h
 
       - name: Build ObjC shell
         run: |
@@ -59,7 +64,6 @@ jobs:
             -Wl,-undefined,dynamic_lookup \
             -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
             -o app/DshMobile app/main.m
-          file app/DshMobile || true
           ls -la app/DshMobile
 
       - name: Assemble app bundle
@@ -78,8 +82,22 @@ jobs:
           zip -qry DshMobile.ipa Payload
           ls -la DshMobile.ipa
 
+      - name: Pack deb
+        run: |
+          set -e
+          chmod +x deb/DEBIAN/postinst deb/DEBIAN/prerm
+          chmod 755 deb/usr/libexec/dshd
+          dpkg-deb --build --root-owner-group deb DshDaemon.deb
+          dpkg-deb -c DshDaemon.deb
+
       - uses: actions/upload-artifact@v4
         with:
           name: DshMobile-ipa
           path: DshMobile.ipa
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DshDaemon-deb
+          path: DshDaemon.deb
           retention-days: 30

@@ -1,0 +1,9 @@
+Package: com.dsh.dshd
+Name: DSH Daemon
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: DSH backend daemon running as root (no sandbox), serves 127.0.0.1:8765
+Maintainer: dsh
+Author: dsh
+Section: Utilities
+Depends: firmware (>= 15.0)
