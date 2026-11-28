@@ -23,6 +23,27 @@ jobs:
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../app/dsh .
           ls -la ../app/dsh
 
+      - name: Patch Go binary platform to iOS
+        run: |
+          python3 - <<'PYEOF'
+          import struct
+          p = 'app/dsh'
+          d = bytearray(open(p, 'rb').read())
+          n = struct.unpack('<I', d[16:20])[0]
+          o = 32
+          hit = False
+          for i in range(n):
+              c, s = struct.unpack('<II', d[o:o+8])
+              if c == 0x32:
+                  struct.pack_into('<I', d, o + 8, 2)
+                  struct.pack_into('<I', d, o + 12, 0x000F0000)
+                  struct.pack_into('<I', d, o + 16, 0x00120000)
+                  hit = True
+              o += s
+          open(p, 'wb').write(bytes(d))
+          print('platform patched:', hit)
+          PYEOF
+
       - name: Install clang and lld
         run: |
           sudo apt-get update -qq
