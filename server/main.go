@@ -1,5 +1,10 @@
 package main
 
+/*
+#include <stdlib.h>
+*/
+import "C"
+
 import (
 	"encoding/json"
 	"fmt"
@@ -14,17 +19,21 @@ import (
 	"time"
 )
 
-func main() {
-	port := 8765
-	if v := os.Getenv("DSH_PORT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			port = n
+//export StartDSH
+func StartDSH(port C.int) C.int {
+	go func() {
+		p := int(port)
+		if p <= 0 {
+			p = 8765
 		}
-	}
-	if err := serve(port); err != nil {
-		fmt.Println("serve error:", err)
-	}
+		if err := serve(p); err != nil {
+			fmt.Println("serve error:", err)
+		}
+	}()
+	return 0
 }
+
+func main() {}
 
 func shellPath() string {
 	cands := []string{
@@ -135,6 +144,7 @@ func serve(port int) error {
 }
 
 var _ = strings.TrimSpace
+var _ = strconv.Itoa
 
 const indexHTML = `<!doctype html>
 <html lang="zh">

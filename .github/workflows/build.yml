@@ -17,33 +17,6 @@ jobs:
         with:
           go-version: '1.23'
 
-      - name: Build Go core (darwin/arm64, no cgo)
-        run: |
-          cd server
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../app/dsh .
-          ls -la ../app/dsh
-
-      - name: Patch Go binary platform to iOS
-        run: |
-          python3 - <<'PYEOF'
-          import struct
-          p = 'app/dsh'
-          d = bytearray(open(p, 'rb').read())
-          n = struct.unpack('<I', d[16:20])[0]
-          o = 32
-          hit = False
-          for i in range(n):
-              c, s = struct.unpack('<II', d[o:o+8])
-              if c == 0x32:
-                  struct.pack_into('<I', d, o + 8, 2)
-                  struct.pack_into('<I', d, o + 12, 0x000F0000)
-                  struct.pack_into('<I', d, o + 16, 0x00120000)
-                  hit = True
-              o += s
-          open(p, 'wb').write(bytes(d))
-          print('platform patched:', hit)
-          PYEOF
-
       - name: Install clang and lld
         run: |
           sudo apt-get update -qq
@@ -57,6 +30,23 @@ jobs:
           git sparse-checkout set iPhoneOS16.5.sdk
           du -sh iPhoneOS16.5.sdk
 
+      - name: Build Go core as static archive
+        run: |
+          set -e
+          export SDK="$RUNNER_TEMP/sdks/iPhoneOS16.5.sdk"
+          export CC="clang -target arm64-apple-ios15.0 -isysroot $SDK -miphoneos-version-min=15.0"
+          cd server
+          echo "== try GOOS=ios =="
+          if CGO_ENABLED=1 GOOS=ios GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a . 2>build_ios.log; then
+            echo "ios build ok"
+          else
+            echo "ios build failed, fallback to darwin"
+            tail -30 build_ios.log || true
+            CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a .
+          fi
+          ls -la ../app/libdsh.a ../app/libdsh.h
+          head -20 ../app/libdsh.h
+
       - name: Build ObjC shell
         run: |
           set -e
@@ -65,9 +55,12 @@ jobs:
             -isysroot "$SDK" \
             -fuse-ld=lld -fobjc-arc -O2 \
             -miphoneos-version-min=15.0 \
-            -framework UIKit -framework WebKit -framework Foundation \
+            -I app -L app -ldsh \
+            -Wl,-undefined,dynamic_lookup \
+            -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
             -o app/DshMobile app/main.m
           file app/DshMobile || true
+          ls -la app/DshMobile
 
       - name: Assemble app bundle
         run: |
@@ -76,9 +69,8 @@ jobs:
           rm -rf Payload && mkdir -p "$APP"
           cp app/Info.plist "$APP/"
           cp app/DshMobile "$APP/"
-          cp app/dsh "$APP/"
           cp assets/*.png "$APP/" || true
-          chmod +x "$APP/DshMobile" "$APP/dsh"
+          chmod +x "$APP/DshMobile"
           ls -la "$APP"
 
       - name: Pack ipa
