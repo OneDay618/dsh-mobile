@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -32,11 +32,12 @@ jobs:
             -target arm64-apple-ios15.0 \
             -sdk "$SDK" \
             -O \
+            -parse-as-library \
             -import-objc-header app/libdsh.h \
             -L app -ldsh \
             -framework UIKit -framework WebKit -framework Foundation \
             -o app/DshMobile \
-            app/main.swift
+            app/App.swift
           file app/DshMobile
 
       - name: Assemble app bundle
