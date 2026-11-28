@@ -1,0 +1,76 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache-dependency-path: server/go.sum
+
+      - name: Build Go core as static library
+        run: |
+          cd server
+          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a .
+          ls -la ../app/libdsh.a ../app/libdsh.h
+          file ../app/libdsh.a
+
+      - name: Build Swift shell
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos swiftc \
+            -target arm64-apple-ios15.0 \
+            -sdk "$SDK" \
+            -O \
+            -import-objc-header app/libdsh.h \
+            -L app -ldsh \
+            -framework UIKit -framework WebKit -framework Foundation \
+            -o app/DshMobile \
+            app/main.swift
+          file app/DshMobile
+
+      - name: Assemble app bundle
+        run: |
+          set -e
+          APP=Payload/DshMobile.app
+          rm -rf Payload && mkdir -p "$APP"
+          cp app/Info.plist "$APP/"
+          cp app/DshMobile "$APP/"
+          cp assets/*.png "$APP/" || true
+          chmod +x "$APP/DshMobile"
+          ls -la "$APP"
+
+      - name: Sign (ldid, platform-application)
+        run: |
+          set -e
+          brew install ldid >/dev/null 2>&1 || true
+          printf '%s\n' \
+          '<?xml version="1.0" encoding="UTF-8"?>' \
+          '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+          '<plist version="1.0"><dict>' \
+          '<key>platform-application</key><true/>' \
+          '<key>com.apple.private.security.no-sandbox</key><true/>' \
+          '<key>get-task-allow</key><true/>' \
+          '</dict></plist>' > ent.plist
+          ldid -Sent.plist Payload/DshMobile.app/DshMobile || echo "ldid failed, TrollStore will fakesign"
+
+      - name: Pack ipa
+        run: |
+          zip -qry DshMobile.ipa Payload
+          ls -la DshMobile.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DshMobile-ipa
+          path: DshMobile.ipa
+          retention-days: 30

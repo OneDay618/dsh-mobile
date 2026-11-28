@@ -1,0 +1,8 @@
+Payload/
+*.ipa
+*.a
+*.h
+server/dsh
+app/DshMobile
+.DS_Store
+__pycache__/
