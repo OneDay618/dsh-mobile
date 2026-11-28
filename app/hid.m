@@ -21,6 +21,15 @@ static void (*pDispatch)(IOHIDEventSystemClientRef, IOHIDEventRef) = NULL;
 static IOHIDEventSystemClientRef (*pCreateClient)(CFAllocatorRef) = NULL;
 static char gErr[256] = "not-init";
 
+// UIKit 调用必须在主线程；Go goroutine 里调用 C 函数时线程不是主线程
+static void runOnMain(dispatch_block_t block) {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), block);
+    }
+}
+
 static void ensureHID(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -51,8 +60,7 @@ const char *dsh_hid_status(void) {
     return gErr;
 }
 
-int dsh_tap(double px, double py) {
-    ensureHID();
+static int tap_main(double px, double py) {
     if (!gClient || !pFingerEvent || !pDispatch) {
         return -1;
     }
@@ -75,6 +83,13 @@ int dsh_tap(double px, double py) {
         CFRelease(up);
     }
     return 0;
+}
+
+int dsh_tap(double px, double py) {
+    ensureHID();
+    __block int rc = -99;
+    runOnMain(^{ rc = tap_main(px, py); });
+    return rc;
 }
 
 int dsh_swipe(double x1, double y1, double x2, double y2, int ms) {
@@ -154,8 +169,7 @@ const char *dsh_shot_status(void) {
     return pRenderDisplay ? "ok" : "no-render-symbol";
 }
 
-int dsh_shot(const char *path) {
-    ensureShot();
+static int shot_main(NSString *path) {
     if (!pRenderDisplay) { return -1; }
 
     CGSize sz = [UIScreen mainScreen].bounds.size;
@@ -194,5 +208,13 @@ int dsh_shot(const char *path) {
     CFRelease(surf);
     if (!png) { return -5; }
 
-    return [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES] ? 0 : -6;
+    return [png writeToFile:path atomically:YES] ? 0 : -6;
+}
+
+int dsh_shot(const char *path) {
+    ensureShot();
+    NSString *p = [NSString stringWithUTF8String:path];
+    __block int rc = -99;
+    runOnMain(^{ rc = shot_main(p); });
+    return rc;
 }
