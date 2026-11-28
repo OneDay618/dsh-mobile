@@ -9,4 +9,6 @@ int dsh_open(const char *bundleID);
 const char *dsh_shot_status(void);
 int dsh_shot(const char *path);
 
+int dsh_after(double seconds, const char *cmd);
+
 #endif

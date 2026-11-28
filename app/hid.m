@@ -259,3 +259,49 @@ int dsh_shot(const char *path) {
     runOnMain(^{ rc = shot_main(p); });
     return rc;
 }
+
+
+// ---------------- 延时执行：切到别的 App 之后仍然能注入 ----------------
+static int execCommandLine(NSString *line);
+
+int dsh_after(double seconds, const char *cmd) {
+    NSString *c = [NSString stringWithUTF8String:cmd];
+    if (seconds < 0) { seconds = 0; }
+
+    __block UIBackgroundTaskIdentifier bg = UIBackgroundTaskInvalid;
+    bg = [[UIApplication sharedApplication] beginBackgroundTaskWithExpirationHandler:^{
+        if (bg != UIBackgroundTaskInvalid) {
+            [[UIApplication sharedApplication] endBackgroundTask:bg];
+            bg = UIBackgroundTaskInvalid;
+        }
+    }];
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        execCommandLine(c);
+        if (bg != UIBackgroundTaskInvalid) {
+            [[UIApplication sharedApplication] endBackgroundTask:bg];
+            bg = UIBackgroundTaskInvalid;
+        }
+    });
+    return 0;
+}
+
+static int execCommandLine(NSString *line) {
+    NSString *t = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSArray *p = [t componentsSeparatedByString:@" "];
+    if (p.count == 0) { return -1; }
+
+    if ([p[0] isEqualToString:@"tap"] && p.count >= 3) {
+        return dsh_tap([p[1] doubleValue], [p[2] doubleValue]);
+    }
+    if ([p[0] isEqualToString:@"swipe"] && p.count >= 5) {
+        int ms = (p.count >= 6) ? [p[5] intValue] : 300;
+        return dsh_swipe([p[1] doubleValue], [p[2] doubleValue],
+                         [p[3] doubleValue], [p[4] doubleValue], ms);
+    }
+    if ([p[0] isEqualToString:@"open"] && p.count >= 2) {
+        return dsh_open([p[1] UTF8String]);
+    }
+    return -2;
+}

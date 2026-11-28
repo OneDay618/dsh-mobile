@@ -10,6 +10,7 @@ int dsh_shot(const char *path);
 int dsh_tap(double px, double py);
 int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
 int dsh_open(const char *bundleID);
+int dsh_after(double seconds, const char *cmd);
 */
 import "C"
 
@@ -65,6 +66,23 @@ func registerHID(mux *http.ServeMux) {
 		}
 		rc := C.dsh_swipe(C.double(req.X1), C.double(req.Y1), C.double(req.X2), C.double(req.Y2), C.int(req.Ms))
 		json.NewEncoder(w).Encode(map[string]interface{}{"rc": int(rc)})
+	})
+
+	mux.HandleFunc("/api/after", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Seconds float64 `json:"seconds"`
+			Cmd     string  `json:"cmd"`
+		}
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+		if err := json.Unmarshal(b, &req); err != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		cc := C.CString(req.Cmd)
+		defer C.free(unsafe.Pointer(cc))
+		rc := C.dsh_after(C.double(req.Seconds), cc)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"rc": int(rc), "in": req.Seconds})
 	})
 
 	mux.HandleFunc("/api/shot", func(w http.ResponseWriter, r *http.Request) {
