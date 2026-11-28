@@ -5,11 +5,6 @@
 #import <unistd.h>
 // IOSurface / SkyLight 手写声明（theos SDK 没带这个头）
 typedef struct __IOSurface *IOSurfaceRef;
-extern CFStringRef kIOSurfaceWidth;
-extern CFStringRef kIOSurfaceHeight;
-extern CFStringRef kIOSurfaceBytesPerElement;
-extern CFStringRef kIOSurfaceBytesPerRow;
-extern CFStringRef kIOSurfacePixelFormat;
 extern IOSurfaceRef IOSurfaceCreate(CFDictionaryRef properties);
 extern int IOSurfaceLock(IOSurfaceRef buffer, uint32_t options, uint32_t *seed);
 extern int IOSurfaceUnlock(IOSurfaceRef buffer, uint32_t options, uint32_t *seed);
