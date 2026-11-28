@@ -19,6 +19,18 @@ static IOHIDEventRef (*pFingerEvent)(CFAllocatorRef, uint64_t, uint32_t, uint32_
                                      uint32_t, double, double, double, double, double) = NULL;
 static void (*pDispatch)(IOHIDEventSystemClientRef, IOHIDEventRef) = NULL;
 static IOHIDEventSystemClientRef (*pCreateClient)(CFAllocatorRef) = NULL;
+static void (*pSetInt)(IOHIDEventRef, uint32_t, long) = NULL;
+static void (*pSetDispatchQueue)(IOHIDEventSystemClientRef, dispatch_queue_t) = NULL;
+static IOHIDEventRef (*pDigitizerEvent)(CFAllocatorRef, uint64_t, int, uint32_t, uint32_t,
+                                        uint32_t, uint32_t, double, double, double,
+                                        double, double, int, int, void *, uint32_t,
+                                        uint32_t, uint32_t) = NULL;
+
+#define kIsDisplayIntegrated 0x0003000E
+#define kDigitizerIndex      0x0003000A
+#define kTransducerHand      3
+#define kMaskRange           0x01
+#define kMaskTouch           0x02
 static char gErr[256] = "not-init";
 
 // UIKit 调用必须在主线程；Go goroutine 里调用 C 函数时线程不是主线程
@@ -41,12 +53,18 @@ static void ensureHID(void) {
         pCreateClient = dlsym(h, "IOHIDEventSystemClientCreate");
         pDispatch = dlsym(h, "IOHIDEventSystemClientDispatchEvent");
         pFingerEvent = dlsym(h, "IOHIDEventCreateDigitizerFingerEvent");
+        pSetInt = dlsym(h, "IOHIDEventSetIntegerValue");
+        pSetDispatchQueue = dlsym(h, "IOHIDEventSystemClientSetDispatchQueue");
+        pDigitizerEvent = dlsym(h, "IOHIDEventCreateDigitizerEvent");
         if (!pCreateClient || !pDispatch || !pFingerEvent) {
             snprintf(gErr, sizeof(gErr), "dlsym missing: client=%p dispatch=%p finger=%p",
                      pCreateClient, pDispatch, pFingerEvent);
             return;
         }
         gClient = pCreateClient(kCFAllocatorDefault);
+        if (gClient && pSetDispatchQueue) {
+            pSetDispatchQueue(gClient, dispatch_get_main_queue());
+        }
         if (!gClient) {
             snprintf(gErr, sizeof(gErr), "IOHIDEventSystemClientCreate returned NULL");
             return;
@@ -60,28 +78,49 @@ const char *dsh_hid_status(void) {
     return gErr;
 }
 
-static int tap_main(double px, double py) {
-    if (!gClient || !pFingerEvent || !pDispatch) {
-        return -1;
+static void fireFinger(double x, double y, uint32_t mask) {
+    if (!pFingerEvent) { return; }
+    IOHIDEventRef ev = pFingerEvent(kCFAllocatorDefault, mach_absolute_time(),
+                                    1, 1, mask, x, y, 0, 0, 0);
+    if (!ev) { return; }
+    if (pSetInt) {
+        pSetInt(ev, kIsDisplayIntegrated, 1);
+        pSetInt(ev, kDigitizerIndex, 0);
     }
+    if (pDispatch) { pDispatch(gClient, ev); }
+    CFRelease(ev);
+}
+
+static void fireDigitizer(double x, double y, uint32_t mask) {
+    if (!pDigitizerEvent) { return; }
+    IOHIDEventRef ev = pDigitizerEvent(kCFAllocatorDefault, mach_absolute_time(),
+                                       kTransducerHand, 0, 1, mask, 0,
+                                       x, y, 0, 0, 0, 0, 0, NULL, 0, 0, 0);
+    if (!ev) { return; }
+    if (pSetInt) {
+        pSetInt(ev, kIsDisplayIntegrated, 1);
+        pSetInt(ev, kDigitizerIndex, 0);
+    }
+    if (pDispatch) { pDispatch(gClient, ev); }
+    CFRelease(ev);
+}
+
+static int tap_main(double px, double py) {
+    if (!gClient) { return -1; }
     CGSize s = [UIScreen mainScreen].bounds.size;
     if (s.width <= 0 || s.height <= 0) { return -2; }
     double x = px / s.width;
     double y = py / s.height;
 
-    uint64_t t = mach_absolute_time();
-    IOHIDEventRef down = pFingerEvent(kCFAllocatorDefault, t, 1, 1, 0x3, x, y, 0, 0, 0);
-    if (!down) { return -3; }
-    pDispatch(gClient, down);
-    CFRelease(down);
-
-    usleep(60000);
-
-    IOHIDEventRef up = pFingerEvent(kCFAllocatorDefault, mach_absolute_time(), 1, 1, 0x0, x, y, 0, 0, 0);
-    if (up) {
-        pDispatch(gClient, up);
-        CFRelease(up);
-    }
+    // 1) finger 事件（带 IsDisplayIntegrated）
+    fireFinger(x, y, kMaskRange | kMaskTouch);
+    usleep(40000);
+    fireFinger(x, y, kMaskRange);
+    usleep(40000);
+    // 2) digitizer hand 事件（带 IsDisplayIntegrated）
+    fireDigitizer(x, y, kMaskRange | kMaskTouch);
+    usleep(40000);
+    fireDigitizer(x, y, kMaskRange);
     return 0;
 }
 
