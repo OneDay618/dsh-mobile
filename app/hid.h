@@ -1,0 +1,9 @@
+#ifndef DSH_HID_H
+#define DSH_HID_H
+
+const char *dsh_hid_status(void);
+int dsh_tap(double px, double py);
+int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
+int dsh_open(const char *bundleID);
+
+#endif

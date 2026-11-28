@@ -63,7 +63,7 @@ jobs:
             -I app -L app -ldsh \
             -Wl,-undefined,dynamic_lookup \
             -framework UIKit -framework WebKit -framework Foundation -framework CoreFoundation \
-            -o app/DshMobile app/main.m
+            -o app/DshMobile app/main.m app/hid.m
           ls -la app/DshMobile
 
       - name: Assemble app bundle

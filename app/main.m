@@ -2,6 +2,7 @@
 #import <WebKit/WebKit.h>
 
 #include "libdsh.h"
+#include "hid.h"
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
@@ -35,6 +36,7 @@
     [vc.view addSubview:self.web];
 
     [self showDiagPage];
+    NSLog(@"HID status: %s", dsh_hid_status());
     [self probeExternalWithRetry:0];
     return YES;
 }

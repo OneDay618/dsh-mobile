@@ -50,8 +50,13 @@ func runShell(cmd string, timeout time.Duration) (string, int) {
 	return string(out), code
 }
 
+var extraRoutes func(*http.ServeMux)
+
 func serve(port int) error {
 	mux := http.NewServeMux()
+	if extraRoutes != nil {
+		extraRoutes(mux)
+	}
 
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok")

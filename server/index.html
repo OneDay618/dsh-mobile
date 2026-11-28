@@ -33,5 +33,6 @@ async function run(c){add(c,'me','>');try{const r=await fetch('/api/exec',{metho
 document.getElementById('send').onclick=async()=>{const i=document.getElementById('cmd');const v=i.value.trim();if(!v)return;i.value='';await run(v)};
 document.getElementById('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('send').click()});
 ping();setInterval(ping,5000);
+fetch('/api/hid').then(r=>r.json()).then(j=>add('HID: '+j.status,j.status==='ok'?'':'err','注入通道')).catch(()=>{});
 add('DSH 通道就绪。','','就绪');
 </script></body></html>
