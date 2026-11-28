@@ -5,6 +5,8 @@ package main
 /*
 #include <stdlib.h>
 const char *dsh_hid_status(void);
+const char *dsh_shot_status(void);
+int dsh_shot(const char *path);
 int dsh_tap(double px, double py);
 int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
 int dsh_open(const char *bundleID);
@@ -13,6 +15,8 @@ import "C"
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"io"
 	"net/http"
 	"unsafe"
@@ -63,6 +67,30 @@ func registerHID(mux *http.ServeMux) {
 		json.NewEncoder(w).Encode(map[string]interface{}{"rc": int(rc)})
 	})
 
+	mux.HandleFunc("/api/shot", func(w http.ResponseWriter, r *http.Request) {
+		dir := os.TempDir()
+		p := filepath.Join(dir, "dsh_shot.png")
+		cp := C.CString(p)
+		rc := C.dsh_shot(cp)
+		C.free(unsafe.Pointer(cp))
+		if rc != 0 {
+			http.Error(w, "shot failed rc="+itoa(int(rc))+" status="+C.GoString(C.dsh_shot_status()), 500)
+			return
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			http.Error(w, "read failed", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(data)
+	})
+
+	mux.HandleFunc("/api/shotinfo", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"status": C.GoString(C.dsh_shot_status())})
+	})
+
 	mux.HandleFunc("/api/open", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Bundle string `json:"bundle"`
@@ -77,4 +105,26 @@ func registerHID(mux *http.ServeMux) {
 		rc := C.dsh_open(cb)
 		json.NewEncoder(w).Encode(map[string]interface{}{"rc": int(rc)})
 	})
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	neg := i < 0
+	if neg {
+		i = -i
+	}
+	var b [20]byte
+	p := len(b)
+	for i > 0 {
+		p--
+		b[p] = byte('0' + i%10)
+		i /= 10
+	}
+	if neg {
+		p--
+		b[p] = '-'
+	}
+	return string(b[p:])
 }

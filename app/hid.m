@@ -3,6 +3,7 @@
 #import <dlfcn.h>
 #import <mach/mach_time.h>
 #import <unistd.h>
+#import <IOSurface/IOSurface.h>
 
 typedef struct __IOHIDEvent *IOHIDEventRef;
 typedef struct __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
@@ -118,4 +119,74 @@ int dsh_open(const char *bundleID) {
                               withObject:bid];
 #pragma clang diagnostic pop
     return ok ? 0 : -3;
+}
+
+
+static int (*pRenderDisplay)(uint32_t, CFStringRef, IOSurfaceRef, int, int) = NULL;
+
+static void ensureShot(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const char *libs[] = {
+            "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
+            "/System/Library/Frameworks/IOSurface.framework/IOSurface",
+            "/System/Library/PrivateFrameworks/QuartzCore.framework/QuartzCore",
+            "/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices",
+            NULL
+        };
+        for (int i = 0; libs[i]; i++) {
+            void *h = dlopen(libs[i], RTLD_LAZY);
+            if (!h) { continue; }
+            void *s = dlsym(h, "CARenderServerRenderDisplay");
+            if (s) { pRenderDisplay = (int (*)(uint32_t, CFStringRef, IOSurfaceRef, int, int))s; break; }
+        }
+    });
+}
+
+const char *dsh_shot_status(void) {
+    ensureShot();
+    return pRenderDisplay ? "ok" : "no-render-symbol";
+}
+
+int dsh_shot(const char *path) {
+    ensureShot();
+    if (!pRenderDisplay) { return -1; }
+
+    CGSize sz = [UIScreen mainScreen].bounds.size;
+    CGFloat scale = [UIScreen mainScreen].scale;
+    int w = (int)(sz.width * scale);
+    int h = (int)(sz.height * scale);
+    if (w <= 0 || h <= 0) { return -2; }
+
+    NSDictionary *props = @{
+        (id)kIOSurfaceWidth: @(w),
+        (id)kIOSurfaceHeight: @(h),
+        (id)kIOSurfaceBytesPerElement: @4,
+        (id)kIOSurfaceBytesPerRow: @(w * 4),
+        (id)kIOSurfacePixelFormat: @0x42475241,
+    };
+    IOSurfaceRef surf = IOSurfaceCreate((__bridge CFDictionaryRef)props);
+    if (!surf) { return -3; }
+
+    int rc = pRenderDisplay(0, CFSTR("LCD"), surf, 0, 0);
+    if (rc != 0) { CFRelease(surf); return -4; }
+
+    IOSurfaceLock(surf, 0, NULL);
+    void *base = IOSurfaceGetBaseAddress(surf);
+    size_t stride = IOSurfaceGetBytesPerRow(surf);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(base, w, h, 8, stride, cs,
+        kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    UIImage *ui = [UIImage imageWithCGImage:img];
+    NSData *png = UIImagePNGRepresentation(ui);
+    IOSurfaceUnlock(surf, 0, NULL);
+
+    if (ctx) CGContextRelease(ctx);
+    if (img) CGImageRelease(img);
+    CGColorSpaceRelease(cs);
+    CFRelease(surf);
+    if (!png) { return -5; }
+
+    return [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES] ? 0 : -6;
 }
