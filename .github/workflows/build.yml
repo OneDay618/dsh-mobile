@@ -7,8 +7,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -16,29 +16,37 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.23'
-          cache-dependency-path: server/go.sum
 
-      - name: Build Go core as static library
+      - name: Build Go core (darwin/arm64, no cgo)
         run: |
           cd server
-          CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 go build -trimpath -buildmode=c-archive -o ../app/libdsh.a .
-          ls -la ../app/libdsh.a ../app/libdsh.h
-          file ../app/libdsh.a
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../app/dsh .
+          ls -la ../app/dsh
 
-      - name: Build Swift shell
+      - name: Install clang and lld
         run: |
-          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos swiftc \
-            -target arm64-apple-ios15.0 \
-            -sdk "$SDK" \
-            -O \
-            -parse-as-library \
-            -import-objc-header app/libdsh.h \
-            -L app -ldsh \
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld
+          clang --version | head -3
+
+      - name: Fetch iPhoneOS SDK
+        run: |
+          git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$RUNNER_TEMP/sdks"
+          cd "$RUNNER_TEMP/sdks"
+          git sparse-checkout set iPhoneOS16.5.sdk
+          du -sh iPhoneOS16.5.sdk
+
+      - name: Build ObjC shell
+        run: |
+          set -e
+          SDK="$RUNNER_TEMP/sdks/iPhoneOS16.5.sdk"
+          clang -target arm64-apple-ios15.0 \
+            -isysroot "$SDK" \
+            -fuse-ld=lld -fobjc-arc -O2 \
+            -miphoneos-version-min=15.0 \
             -framework UIKit -framework WebKit -framework Foundation \
-            -o app/DshMobile \
-            app/App.swift
-          file app/DshMobile
+            -o app/DshMobile app/main.m
+          file app/DshMobile || true
 
       - name: Assemble app bundle
         run: |
@@ -47,23 +55,10 @@ jobs:
           rm -rf Payload && mkdir -p "$APP"
           cp app/Info.plist "$APP/"
           cp app/DshMobile "$APP/"
+          cp app/dsh "$APP/"
           cp assets/*.png "$APP/" || true
-          chmod +x "$APP/DshMobile"
+          chmod +x "$APP/DshMobile" "$APP/dsh"
           ls -la "$APP"
-
-      - name: Sign (ldid, platform-application)
-        run: |
-          set -e
-          brew install ldid >/dev/null 2>&1 || true
-          printf '%s\n' \
-          '<?xml version="1.0" encoding="UTF-8"?>' \
-          '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
-          '<plist version="1.0"><dict>' \
-          '<key>platform-application</key><true/>' \
-          '<key>com.apple.private.security.no-sandbox</key><true/>' \
-          '<key>get-task-allow</key><true/>' \
-          '</dict></plist>' > ent.plist
-          ldid -Sent.plist Payload/DshMobile.app/DshMobile || echo "ldid failed, TrollStore will fakesign"
 
       - name: Pack ipa
         run: |

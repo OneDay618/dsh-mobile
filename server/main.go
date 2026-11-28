@@ -1,10 +1,5 @@
 package main
 
-/*
-#include <stdlib.h>
-*/
-import "C"
-
 import (
 	"encoding/json"
 	"fmt"
@@ -14,21 +9,22 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
 
-//export StartDSH
-func StartDSH(port C.int) C.int {
-	go func() {
-		if err := serve(int(port)); err != nil {
-			fmt.Println("serve error:", err)
+func main() {
+	port := 8765
+	if v := os.Getenv("DSH_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			port = n
 		}
-	}()
-	return 0
+	}
+	if err := serve(port); err != nil {
+		fmt.Println("serve error:", err)
+	}
 }
-
-func main() {}
 
 func shellPath() string {
 	cands := []string{
