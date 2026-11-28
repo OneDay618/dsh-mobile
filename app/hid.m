@@ -144,6 +144,8 @@ int dsh_open(const char *bundleID) {
 
 
 static int (*pRenderDisplay)(uint32_t, CFStringRef, IOSurfaceRef, int, int) = NULL;
+static mach_port_t (*pGetServerPort)(CFAllocatorRef) = NULL;
+static char gShotLog[512] = "init";
 
 static void ensureShot(void) {
     static dispatch_once_t once;
@@ -159,14 +161,49 @@ static void ensureShot(void) {
             void *h = dlopen(libs[i], RTLD_LAZY);
             if (!h) { continue; }
             void *s = dlsym(h, "CARenderServerRenderDisplay");
-            if (s) { pRenderDisplay = (int (*)(uint32_t, CFStringRef, IOSurfaceRef, int, int))s; break; }
+            if (s) {
+                pRenderDisplay = (int (*)(uint32_t, CFStringRef, IOSurfaceRef, int, int))s;
+                void *p = dlsym(h, "CARenderServerGetServerPort");
+                if (p) { pGetServerPort = (mach_port_t (*)(CFAllocatorRef))p; }
+                break;
+            }
         }
     });
 }
 
 const char *dsh_shot_status(void) {
     ensureShot();
-    return pRenderDisplay ? "ok" : "no-render-symbol";
+    if (!pRenderDisplay) { return "no-render-symbol"; }
+    return gShotLog;
+}
+
+static IOSurfaceRef makeSurface(int w, int h) {
+    NSDictionary *props = @{
+        (id)kIOSurfaceWidth: @(w),
+        (id)kIOSurfaceHeight: @(h),
+        (id)kIOSurfaceBytesPerElement: @4,
+        (id)kIOSurfaceBytesPerRow: @(w * 4),
+        (id)kIOSurfacePixelFormat: @0x42475241,
+    };
+    return IOSurfaceCreate((__bridge CFDictionaryRef)props);
+}
+
+static BOOL saveSurface(IOSurfaceRef surf, int w, int h, NSString *path) {
+    IOSurfaceLock(surf, 0, NULL);
+    void *base = IOSurfaceGetBaseAddress(surf);
+    size_t stride = IOSurfaceGetBytesPerRow(surf);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(base, w, h, 8, stride, cs,
+        kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+    CGImageRef img = ctx ? CGBitmapContextCreateImage(ctx) : NULL;
+    UIImage *ui = img ? [UIImage imageWithCGImage:img] : nil;
+    NSData *png = ui ? UIImagePNGRepresentation(ui) : nil;
+    IOSurfaceUnlock(surf, 0, NULL);
+    if (ctx) CGContextRelease(ctx);
+    if (img) CGImageRelease(img);
+    CGColorSpaceRelease(cs);
+    if (!png) { return NO; }
+    return [png writeToFile:path atomically:YES];
 }
 
 static int shot_main(NSString *path) {
@@ -178,37 +215,41 @@ static int shot_main(NSString *path) {
     int h = (int)(sz.height * scale);
     if (w <= 0 || h <= 0) { return -2; }
 
-    NSDictionary *props = @{
-        (id)kIOSurfaceWidth: @(w),
-        (id)kIOSurfaceHeight: @(h),
-        (id)kIOSurfaceBytesPerElement: @4,
-        (id)kIOSurfaceBytesPerRow: @(w * 4),
-        (id)kIOSurfacePixelFormat: @0x42475241,
-    };
-    IOSurfaceRef surf = IOSurfaceCreate((__bridge CFDictionaryRef)props);
-    if (!surf) { return -3; }
+    mach_port_t port = 0;
+    if (pGetServerPort) { port = pGetServerPort(kCFAllocatorDefault); }
 
-    int rc = pRenderDisplay(0, CFSTR("LCD"), surf, 0, 0);
-    if (rc != 0) { CFRelease(surf); return -4; }
+    struct { unsigned int display; CFStringRef name; const char *label; } combos[6];
+    combos[0].display = port; combos[0].name = CFSTR("LCD");       combos[0].label = "port/LCD";
+    combos[1].display = 0;    combos[1].name = CFSTR("LCD");       combos[1].label = "0/LCD";
+    combos[2].display = 0;    combos[2].name = CFSTR("IOSurface"); combos[2].label = "0/IOSurface";
+    combos[3].display = 1;    combos[3].name = CFSTR("LCD");       combos[3].label = "1/LCD";
+    combos[4].display = port; combos[4].name = CFSTR("IOSurface"); combos[4].label = "port/IOSurface";
+    combos[5].display = 0;    combos[5].name = NULL;               combos[5].label = "0/NULL";
 
-    IOSurfaceLock(surf, 0, NULL);
-    void *base = IOSurfaceGetBaseAddress(surf);
-    size_t stride = IOSurfaceGetBytesPerRow(surf);
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGContextRef ctx = CGBitmapContextCreate(base, w, h, 8, stride, cs,
-        kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
-    CGImageRef img = CGBitmapContextCreateImage(ctx);
-    UIImage *ui = [UIImage imageWithCGImage:img];
-    NSData *png = UIImagePNGRepresentation(ui);
-    IOSurfaceUnlock(surf, 0, NULL);
-
-    if (ctx) CGContextRelease(ctx);
-    if (img) CGImageRelease(img);
-    CGColorSpaceRelease(cs);
-    CFRelease(surf);
-    if (!png) { return -5; }
-
-    return [png writeToFile:path atomically:YES] ? 0 : -6;
+    char log[512] = "";
+    int lastRc = -99;
+    for (int i = 0; i < 6; i++) {
+        IOSurfaceRef surf = makeSurface(w, h);
+        if (!surf) {
+            snprintf(log + strlen(log), sizeof(log) - strlen(log), "[%s] surf=fail ", combos[i].label);
+            continue;
+        }
+        int rc = pRenderDisplay(combos[i].display, combos[i].name, surf, 0, 0);
+        snprintf(log + strlen(log), sizeof(log) - strlen(log), "[%s]=%d ", combos[i].label, rc);
+        if (rc == 0) {
+            if (saveSurface(surf, w, h, path)) {
+                CFRelease(surf);
+                snprintf(log + strlen(log), sizeof(log) - strlen(log), "OK");
+                strncpy(gShotLog, log, sizeof(gShotLog) - 1);
+                return 0;
+            }
+            snprintf(log + strlen(log), sizeof(log) - strlen(log), "save=fail ");
+        }
+        CFRelease(surf);
+        lastRc = rc;
+    }
+    strncpy(gShotLog, log, sizeof(gShotLog) - 1);
+    return (lastRc == 0) ? -6 : -4;
 }
 
 int dsh_shot(const char *path) {
