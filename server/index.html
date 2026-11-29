@@ -6,15 +6,17 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,"PingFang SC",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{position:sticky;top:0;background:rgba(11,13,16,.94);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center;z-index:9}
+header{position:sticky;top:0;background:rgba(11,13,16,.95);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:10px;align-items:center;z-index:9}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
-#status{margin-left:auto;color:var(--dim);font-size:12px}
-#tapPad{margin:12px 14px;height:130px;border:2px dashed #2b6cff;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4c8dff;font-size:14px;text-align:center;gap:4px}
+.tabs{display:flex;gap:6px;margin-left:10px}
+.tabs button{background:transparent;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:5px 12px;font-size:13px}
+.tabs button.on{color:#fff;background:var(--accent);border-color:var(--accent)}
+#status{margin-left:auto;color:var(--dim);font-size:11px}
+#tapPad{margin:12px 14px;height:110px;border:2px dashed #2b6cff;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#4c8dff;font-size:13px;gap:4px}
 #tapPad.hit{border-color:var(--ok);color:var(--ok);background:rgba(63,185,80,.08)}
 #panel{margin:0 14px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px}
-#panel .r{display:flex;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04)}
-#panel .r:last-child{border:0}
-#panel .k{color:var(--dim);min-width:74px;flex:none}
+#panel .r{display:flex;gap:8px;padding:2px 0}
+#panel .k{color:var(--dim);min-width:70px;flex:none}
 #panel .v{word-break:break-all}
 #panel .v.ok{color:var(--ok)}#panel .v.bad{color:var(--bad)}
 main{padding:0 14px 130px;display:flex;flex-direction:column;gap:10px}
@@ -23,126 +25,161 @@ main{padding:0 14px 130px;display:flex;flex-direction:column;gap:10px}
 .msg.err{border-color:#5c1f1f;background:#1d1414}
 .msg .meta{color:var(--dim);font-size:11px;margin-bottom:4px}
 footer{position:fixed;left:0;right:0;bottom:0;background:rgba(11,13,16,.97);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px}
-input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:11px 12px;font-size:16px;outline:none;transform:translateZ(0)}
-button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:0 16px;font-size:15px;font-weight:600}
+input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:11px 12px;font-size:16px;outline:none}
+button.act{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:0 16px;font-size:15px;font-weight:600}
+#filesView{display:none;padding:8px 14px 130px}
+#fsBar{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:12px;color:var(--dim);word-break:break-all}
+#fsBar button{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:5px 10px;font-size:12px}
+#fsList{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fsRow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+.fsRow:last-child{border:0}
+.fsRow .ico{width:18px;text-align:center;flex:none}
+.fsRow .nm{flex:1;word-break:break-all}
+.fsRow .sz{color:var(--dim);font-size:11px;flex:none}
+.fsRow.dir .nm{color:var(--accent)}
+#editorView{display:none;position:fixed;inset:0;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));flex-direction:column;gap:8px;z-index:20}
+#edHead{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dim);word-break:break-all}
+#edHead button{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 12px;font-size:13px}
+#edHead button.save{background:var(--accent);border-color:var(--accent);color:#fff}
+#edText{flex:1;background:#0e1218;color:#dfe6ee;border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;resize:none;outline:none}
 </style></head><body>
-<header><span class=dot></span><b>DSH Mobile</b><span id=status>自检中…</span></header>
 
-<div id=tapPad><b>自测靶心</b><span style="font-size:11px;color:#8b949e">程序会自己往这里打一枪，命中会变绿</span></div>
+<header>
+  <span class=dot></span><b>DSH</b>
+  <div class=tabs><button id=tabChat class=on>对话</button><button id=tabFiles>文件</button></div>
+  <span id=status></span>
+</header>
 
-<div id=panel><div class="r"><span class=k>自检</span><span class="v" id=v0>启动…</span></div></div>
+<div id="chatView">
+  <div id=tapPad><b>自测靶心</b><span style="font-size:11px;color:#8b949e">命中会变绿</span></div>
+  <div id=panel></div>
+  <main id=log></main>
+</div>
 
-<main id=log></main>
+<div id="filesView">
+  <div id=fsBar></div>
+  <div id=fsList></div>
+</div>
 
-<footer><input id=cmd placeholder="tap 200 800 / swipe / open 包名 / shot" autocapitalize=off autocorrect=off spellcheck=false><button id=send>运行</button></footer>
+<div id="editorView">
+  <div id=edHead></div>
+  <textarea id=edText spellcheck=false autocapitalize=off autocorrect=off></textarea>
+</div>
+
+<footer id=chatFooter><input id=cmd placeholder="tap 200 800 / open 包名 / shot" autocapitalize=off autocorrect=off spellcheck=false><button class=act id=send>运行</button></footer>
 
 <script>
-const log=document.getElementById('log'), st=document.getElementById('status'), panel=document.getElementById('panel');
-const rows={};
+const $=id=>document.getElementById(id);
+const log=$('log'), st=$('status'), panel=$('panel');
+let rows={}, hit=false, curPath='/', editing=null;
+
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
-function setRow(k,v,ok){rows[k]=[v,ok];render()}
-function render(){
-  panel.innerHTML='';
-  for(const k of Object.keys(rows)){
-    const [v,ok]=rows[k];
-    const d=document.createElement('div');d.className='r';
-    const a=document.createElement('span');a.className='k';a.textContent=k;
-    const b=document.createElement('span');b.className='v '+(ok===true?'ok':ok===false?'bad':'');b.textContent=v;
-    d.appendChild(a);d.appendChild(b);panel.appendChild(d);
-  }
-}
+function setRow(k,v,ok){rows[k]=[v,ok];let h='';for(const kk in rows){const [vv,oo]=rows[kk];h+=`<div class=r><span class=k>${kk}</span><span class="v ${oo===true?'ok':oo===false?'bad':''}">${esc(vv)}</span></div>`}panel.innerHTML=h}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function add(t,c,m){const d=document.createElement('div');d.className='msg '+(c||'');if(m){const x=document.createElement('div');x.className='meta';x.textContent=m;d.appendChild(x)}d.appendChild(document.createTextNode(t));log.appendChild(d);window.scrollTo(0,document.body.scrollHeight);return d}
 
-let hit=false;
-document.getElementById('tapPad').addEventListener('click',function(){
-  hit=true;
-  this.classList.add('hit');
-  this.querySelector('b').textContent='✅ 命中';
-  setRow('注入结果','命中 ✅',true);
-});
+$('tapPad').addEventListener('click',function(){hit=true;this.classList.add('hit');this.querySelector('b').textContent='✅ 命中';setRow('注入结果','命中 ✅',true)});
 
+/* ---------- tabs ---------- */
+$('tabChat').onclick=()=>{ $('chatView').style.display=''; $('filesView').style.display='none'; $('chatFooter').style.display='flex'; $('tabChat').classList.add('on'); $('tabFiles').classList.remove('on'); };
+$('tabFiles').onclick=()=>{ $('chatView').style.display='none'; $('filesView').style.display='block'; $('chatFooter').style.display='none'; $('tabFiles').classList.add('on'); $('tabChat').classList.remove('on'); fsLoad('/'); };
+
+/* ---------- files ---------- */
+async function fsLoad(p){
+  curPath=p||'/';
+  try{
+    const j=await (await fetch('/api/fs/list?path='+encodeURIComponent(curPath))).json();
+    let h='';
+    h+=`<button onclick="fsLoad('${parentOf(curPath)}')">↑ 上级</button>`;
+    h+=`<button onclick="fsMkdir()">新建目录</button>`;
+    h+=`<label style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px">上传<input type=file style=display:none onchange="fsUpload(this)"></label>`;
+    h+=`<span>${esc(curPath)}</span>`;
+    $('fsBar').innerHTML=h;
+    let L='';
+    for(const e of j.entries){
+      const full=(curPath==='/'?'':curPath)+'/'+e.name;
+      const ico=e.isDir?'📁':'📄';
+      const sz=e.isDir?'':fmtSize(e.size);
+      L+=`<div class="fsRow ${e.isDir?'dir':''}" onclick="${e.isDir?`fsLoad('${full.replace(/'/g,"\\'")}')`:`fsOpen('${full.replace(/'/g,"\\'")}')`}"><span class=ico>${ico}</span><span class=nm>${esc(e.name)}</span><span class=sz>${sz}</span></div>`;
+    }
+    if(!j.entries.length) L='<div class=fsRow><span class=nm style="color:#8b949e">空目录</span></div>';
+    $('fsList').innerHTML=L;
+  }catch(e){ $('fsList').innerHTML='<div class=fsRow><span class=nm style="color:#ff6b6b">'+esc(e)+'</span></div>'; }
+}
+function parentOf(p){ if(!p||p==='/')return '/'; const i=p.lastIndexOf('/'); return i<=0?'/':p.slice(0,i); }
+function fmtSize(n){ if(n<1024)return n+'B'; if(n<1048576)return (n/1024).toFixed(1)+'K'; return (n/1048576).toFixed(1)+'M'; }
+
+async function fsOpen(p){
+  try{
+    const j=await (await fetch('/api/fs/read?path='+encodeURIComponent(p))).json();
+    editing=p;
+    $('edHead').innerHTML=`<button onclick="edClose()">返回</button><button class=save onclick="edSave()">保存</button><span>${esc(p)}</span>`;
+    $('edText').value=j.content;
+    $('editorView').style.display='flex';
+  }catch(e){
+    if(confirm('读取失败（可能是二进制或过大）。下载到电脑？\n'+e)){ location.href='/api/fs/download?path='+encodeURIComponent(p); }
+  }
+}
+function edClose(){ $('editorView').style.display='none'; editing=null; }
+async function edSave(){
+  if(!editing)return;
+  const r=await fetch('/api/fs/write',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:editing,content:$('edText').value})});
+  if(r.ok){ alert('已保存'); edClose(); fsLoad(curPath); } else { alert('保存失败: '+await r.text()); }
+}
+async function fsMkdir(){
+  const n=prompt('新目录名'); if(!n)return;
+  await fetch('/api/fs/mkdir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:(curPath==='/'?'':curPath)+'/'+n})});
+  fsLoad(curPath);
+}
+async function fsUpload(inp){
+  const f=inp.files[0]; if(!f)return;
+  const fd=new FormData(); fd.append('dir',curPath); fd.append('file',f);
+  const r=await fetch('/api/fs/upload',{method:'POST',body:fd});
+  if(!r.ok) alert('上传失败: '+await r.text());
+  fsLoad(curPath);
+}
+
+/* ---------- 自测 ---------- */
 async function selfTest(){
-  // 1 诊断
   try{
     const d=await (await fetch('/api/diag')).json();
     setRow('HID',d.hid,d.hid.indexOf('ok')===0);
     setRow('权限',d.ents,d.ents.indexOf('hid-dispatch=Y')>=0);
     st.textContent=d.hid.indexOf('inject')>=0?'inject':'monitor';
-  }catch(e){setRow('诊断','请求失败 '+e,false)}
-
-  await sleep(1000);
-
-  // 2 自动打一枪
-  const pad=document.getElementById('tapPad');
-  const r=pad.getBoundingClientRect();
+  }catch(e){setRow('诊断',''+e,false)}
+  await sleep(800);
+  const pad=$('tapPad'), r=pad.getBoundingClientRect();
   const x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
-  setRow('靶心坐标',x+', '+y,null);
-  try{
-    const j=await (await fetch('/api/tap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x,y})})).json();
-    setRow('tap 调用','rc='+j.rc,j.rc===0);
-  }catch(e){setRow('tap 调用',''+e,false)}
-
-  await sleep(1000);
-  if(!hit){setRow('注入结果','未命中 ❌',false)}
-
-  // 3 截图
+  try{ const j=await (await fetch('/api/tap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x,y})})).json(); }catch(e){}
+  await sleep(700);
+  if(!hit) setRow('注入','未命中 ❌',false);
   try{
     const res=await fetch('/api/shot?t='+Date.now());
     const ct=res.headers.get('content-type')||'';
-    if(ct.indexOf('image')>=0){
-      const b=await res.blob();
-      const u=URL.createObjectURL(b);
-      const img=new Image();img.src=u;img.style.maxWidth='100%';img.style.borderRadius='10px';
-      log.appendChild(img);
-      setRow('截图',b.size+' bytes',true);
-    }else{
-      const t=await res.text();
-      setRow('截图',t.substring(0,160),false);
-    }
+    setRow('截图', ct.indexOf('image')>=0 ? (await res.blob()).size+' bytes' : (await res.text()).slice(0,80), ct.indexOf('image')>=0);
   }catch(e){setRow('截图',''+e,false)}
-
-  // 4 结论
-  setRow('结论', hit?'触摸可用，可以接入 agent':'触摸不通，需转 WDA', hit);
-  add(hit?'自检通过：HID 注入真实生效。':'自检未通过：看上面「注入结果」那一行。','','自检完成');
+  try{
+    const r=await (await fetch('/api/fs/root')).json();
+    setRow('沙盒',r.root,null);
+    add('切到「文件」标签可以浏览和编辑沙盒里的文件。','','提示');
+  }catch(e){}
 }
 
-function setRowFinal(){}
-
+/* ---------- 命令 ---------- */
 async function run(c){
   add(c,'me','>');
   try{
     const t=c.trim();let m;
-    if(m=t.match(/^tap\s+(\d+)\s+(\d+)$/)){
-      const r=await fetch('/api/tap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x:+m[1],y:+m[2]})});
-      const j=await r.json();add('rc='+j.rc,j.rc===0?'':'err','tap');
-    }
-    else if(m=t.match(/^swipe\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/)){
-      const r=await fetch('/api/swipe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x1:+m[1],y1:+m[2],x2:+m[3],y2:+m[4],ms:300})});
-      const j=await r.json();add('rc='+j.rc,j.rc===0?'':'err','swipe');
-    }
-    else if(m=t.match(/^open\s+(\S+)$/)){
-      const r=await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:m[1]})});
-      const j=await r.json();add('rc='+j.rc,j.rc===0?'':'err','open '+m[1]);
-    }
-    else if(m=t.match(/^after\s+(\d+(?:\.\d+)?)\s+(.+)$/)){
-      const r=await fetch('/api/after',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seconds:+m[1],cmd:m[2]})});
-      const j=await r.json();add('将在 '+j.in+' 秒后执行：'+m[2],'','延时任务');
-    }
-    else if(t==='shot'||t==='screenshot'){
-      const res=await fetch('/api/shot?t='+Date.now());
-      const ct=res.headers.get('content-type')||'';
-      if(ct.indexOf('image')<0){add('截图失败 '+await res.text(),'err','shot')}
-      else{const b=await res.blob();const u=URL.createObjectURL(b);const img=new Image();img.src=u;img.style.maxWidth='100%';img.style.borderRadius='10px';log.appendChild(img)}
-    }
-    else{
-      const r=await fetch('/api/exec',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c,timeout:60})});
-      const j=await r.json();add(j.output||'(无输出)',j.code===0?'':'err','exit '+j.code+' · '+j.ms+'ms');
-    }
+    if(m=t.match(/^tap\s+(\d+)\s+(\d+)$/)){const r=await fetch('/api/tap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({x:+m[1],y:+m[2]})});const j=await r.json();add('rc='+j.rc,j.rc===0?'':'err','tap')}
+    else if(m=t.match(/^open\s+(\S+)$/)){const r=await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:m[1]})});const j=await r.json();add('rc='+j.rc,j.rc===0?'':'err','open')}
+    else if(m=t.match(/^cat\s+(.+)$/)){const j=await (await fetch('/api/fs/read?path='+encodeURIComponent(m[1]))).json();add(j.content,'','cat '+m[1])}
+    else if(m=t.match(/^ls\s*(.*)$/)){const j=await (await fetch('/api/fs/list?path='+encodeURIComponent(m[1]||'/'))).json();add(j.entries.map(e=>(e.isDir?'📁 ':'📄 ')+e.name).join('\n'),'','ls')}
+    else if(m=t.match(/^write\s+(\S+)\s+([\s\S]+)$/)){const r=await fetch('/api/fs/write',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:m[1],content:m[2]})});const j=await r.json();add('写入 '+j.written+' 字节','','write')}
+    else {add('未知命令。可用：open 包名 / cat 路径 / ls [路径] / write 路径 内容','err')}
   }catch(e){add('请求失败: '+e,'err')}
 }
+$('send').onclick=async()=>{const i=$('cmd');const v=i.value.trim();if(!v)return;i.value='';await run(v)};
+$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')$('send').click()});
 
-document.getElementById('send').onclick=async()=>{const i=document.getElementById('cmd');const v=i.value.trim();if(!v)return;i.value='';await run(v)};
-document.getElementById('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('send').click()});
-
-window.addEventListener('load',()=>{setTimeout(selfTest,400)});
+window.addEventListener('load',()=>{setTimeout(selfTest,300)});
 </script></body></html>
