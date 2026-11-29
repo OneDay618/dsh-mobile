@@ -43,11 +43,23 @@ body:not(.theme-fish) .msg.err{border-color:#5c1f1f;background:#1d1414;color:#ff
 .thinkbox summary{cursor:pointer;font-size:12px;outline:none}
 .thinkbox .body{margin-top:8px;white-space:pre-wrap;line-height:1.5;max-height:240px;overflow:auto;opacity:.85}
 .thumb{max-width:180px;border-radius:12px;display:block;margin-top:6px}
+.md{white-space:normal}
+.md .h2{font-size:17px;font-weight:700;margin:10px 0 4px}
+.md .h3{font-size:15.5px;font-weight:700;margin:10px 0 4px}
+.md .h4{font-size:14.5px;font-weight:600;margin:8px 0 3px}
+.md code.ic{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:5px;padding:1px 5px;font:12.5px ui-monospace,Menlo,monospace}
+.md pre.code{background:#0d1117;color:#d6e2ef;border-radius:10px;padding:10px 12px;overflow-x:auto;
+  font:12px/1.5 ui-monospace,Menlo,monospace;margin:8px 0;white-space:pre;border:1px solid #1f2b3a}
+body.theme-fish .md pre.code{background:#14324a;border-color:#2c5674;color:#d8f0ff}
+.md b{font-weight:700}
+.md ul{margin:6px 0;padding-left:18px}
+.md li{margin:2px 0}
 footer{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--bg) 94%,transparent);
   backdrop-filter:blur(14px);border-top:1px solid var(--line);
   padding:8px 10px calc(8px + var(--safe-bot));display:flex;gap:8px;align-items:flex-end;z-index:30}
 #plus{background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:var(--radius);
-  width:42px;height:42px;font-size:20px;flex:none;box-shadow:var(--shadow)}
+  width:42px;height:42px;font-size:24px;line-height:1;flex:none;box-shadow:var(--shadow);
+  display:flex;align-items:center;justify-content:center;padding:0}
 textarea{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
   color:var(--fg);padding:11px 12px;font-size:16px;outline:none;resize:none;max-height:110px;font-family:inherit;box-shadow:var(--shadow)}
 #send{background:var(--accent);color:#fff;border:0;border-radius:var(--radius);
@@ -142,41 +154,41 @@ document.querySelectorAll('.themeRow button').forEach(b=>{
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function save(){localStorage.setItem(LS,JSON.stringify(sessions));if(cur)localStorage.setItem(LSC,cur.id)}
-function load(){
-  try{sessions=JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){sessions=[]}
-  const id=localStorage.getItem(LSC);
-  cur=sessions.find(s=>s.id===id)||sessions[0]||null;
+function mdToHtml(text){
+  var blocks=[];
+  var s=esc(text);
+  // 先抽出代码块，避免内部被后续规则破坏
+  s=s.replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g,function(m,c){
+    blocks.push(c);
+    return '\u0000CODE'+(blocks.length-1)+'\u0000';
+  });
+  s=s.replace(/`([^`\n]+)`/g,'<code class="ic">$1</code>');
+  s=s.replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>');
+  s=s.replace(/^### (.+)$/gm,'<div class="h4">$1</div>');
+  s=s.replace(/^## (.+)$/gm,'<div class="h3">$1</div>');
+  s=s.replace(/^# (.+)$/gm,'<div class="h2">$1</div>');
+  s=s.replace(/^- (.+)$/gm,'<li>$1</li>');
+  s=s.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g,'<ul>$1</ul>');
+  s=s.replace(/\n/g,'<br>');
+  s=s.replace(/\u0000CODE(\d+)\u0000/g,function(m,i){
+    return '<pre class="code">'+blocks[+i]+'</pre>';
+  });
+  return s;
 }
-
-function newSession(){
-  const s={id:uid(),title:'新会话',messages:[],updated:Date.now()};
-  sessions.unshift(s);cur=s;save();renderSessions();render();closeDrawer();
-}
-function pickSession(id){cur=sessions.find(s=>s.id===id)||null;save();renderSessions();render();closeDrawer()}
-function delSession(id,e){e.stopPropagation();sessions=sessions.filter(s=>s.id!==id);if(cur&&cur.id===id)cur=sessions[0]||null;save();renderSessions();render()}
-
-function renderSessions(){
-  const box=$('sessions');box.innerHTML='';
-  if(!sessions.length){box.innerHTML='<div class=sess><span class=t style="color:var(--dim)">还没有会话</span></div>';return}
-  for(const s of sessions){
-    const d=document.createElement('div');
-    d.className='sess'+(cur&&cur.id===s.id?' on':'');
-    d.onclick=()=>pickSession(s.id);
-    const t=document.createElement('span');t.className='t';t.textContent=s.title;
-    const dt=document.createElement('span');dt.className='d';dt.textContent=new Date(s.updated).toLocaleDateString();
-    const x=document.createElement('span');x.className='x';x.textContent='×';
-    x.onclick=(e)=>delSession(s.id,e);
-    d.append(t,dt,x);box.appendChild(d);
-  }
-}
-
 function bubble(role,text){
   const d=document.createElement('div');
   d.className='msg '+(role==='user'?'me':role==='error'?'err':'');
   const m=document.createElement('div');m.className='meta';
   m.textContent=role==='user'?'你':'DSH';
-  d.appendChild(m);d.appendChild(document.createTextNode(text));
+  d.appendChild(m);
+  if(role==='assistant'){
+    const body=document.createElement('div');body.className='md';
+    body.innerHTML=mdToHtml(text);
+    d.appendChild(body);
+    d.style.whiteSpace='normal';
+  }else{
+    d.appendChild(document.createTextNode(text));
+  }
   return d;
 }
 
