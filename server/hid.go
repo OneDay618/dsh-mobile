@@ -159,6 +159,12 @@ func itoa(i int) string {
 }
 
 func init() {
+	tapImpl = func(x, y float64) int {
+		return int(C.dsh_tap(C.double(x), C.double(y)))
+	}
+	swipeImpl = func(x1, y1, x2, y2 float64, ms int) int {
+		return int(C.dsh_swipe(C.double(x1), C.double(y1), C.double(x2), C.double(y2), C.int(ms)))
+	}
 	openURLImpl = func(u string) int {
 		cu := C.CString(u)
 		defer C.free(unsafe.Pointer(cu))
