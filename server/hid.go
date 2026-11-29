@@ -172,6 +172,11 @@ func init() {
 	swipeImpl = func(x1, y1, x2, y2 float64, ms int) int {
 		return int(C.dsh_swipe(C.double(x1), C.double(y1), C.double(x2), C.double(y2), C.int(ms)))
 	}
+	shotImpl = func(path string) int {
+		cp := C.CString(path)
+		defer C.free(unsafe.Pointer(cp))
+		return int(C.dsh_shot(cp))
+	}
 	clipSetImpl = func(s string) int {
 		cs := C.CString(s)
 		defer C.free(unsafe.Pointer(cs))

@@ -143,6 +143,20 @@ func serve(port int) error {
 		})
 	})
 
+	mux.HandleFunc("/api/armor", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var req struct {
+				On bool `json:"on"`
+			}
+			b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<12))
+			json.Unmarshal(b, &req)
+			armorPierce = req.On
+			json.NewEncoder(w).Encode(map[string]bool{"on": armorPierce})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"on": armorPierce})
+	})
+
 	mux.HandleFunc("/api/key", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			var req struct{ Key string `json:"key"` }

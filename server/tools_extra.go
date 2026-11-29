@@ -16,6 +16,8 @@ import (
 )
 
 // ---------- 内置工具定义（相当于硬编码插件） ----------
+var shotImpl func(string) int
+
 var extraToolDefs = []map[string]interface{}{
 	{
 		"type": "function",
@@ -248,7 +250,10 @@ func execExtraTool(name, argsJSON string) (string, bool) {
 			return "错误：路径越界", true
 		}
 		os.MkdirAll(filepath.Dir(full), 0755)
-		rc := shotToFile(full)
+		if shotImpl == nil {
+			return "当前构建没有截图能力", true
+		}
+		rc := shotImpl(full)
 		if rc != 0 {
 			return fmt.Sprintf("截图失败 rc=%d（未越狱时沙盒会拦）", rc), true
 		}
