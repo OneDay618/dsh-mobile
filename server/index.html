@@ -119,6 +119,14 @@ textarea{flex:1;background:var(--panel);border:1px solid var(--line);border-radi
   <div id=sessions></div>
 </div>
 
+<div id=actionSheet style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:70;align-items:flex-end">
+  <div style="width:100%;background:var(--panel);border-radius:20px 20px 0 0;padding:14px 14px calc(14px + var(--safe-bot));display:flex;flex-direction:column;gap:8px">
+    <button id=actImg style="padding:15px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:16px">📷 上传图片</button>
+    <button id=actFile style="padding:15px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:16px">📄 上传文件</button>
+    <button id=actCancel style="padding:15px;border-radius:14px;border:0;background:var(--me);color:var(--fg);font-size:16px;margin-top:4px">取消</button>
+  </div>
+</div>
+
 <div id=sheet><div class=box>
   <h3>设置</h3>
   <p>主题</p>
@@ -218,13 +226,21 @@ function render(){
 }
 
 async function uploadFiles(files){
+  if(!files || !files.length) return;
   for(const f of files){
+    const tip=document.createElement('div');
+    tip.className='tool';tip.textContent='正在上传 '+f.name+' …';
+    document.getElementById('log').appendChild(tip);
     const fd=new FormData();fd.append('dir','/Documents/uploads');fd.append('file',f);
-    const r=await fetch('/api/fs/upload',{method:'POST',body:fd});
-    if(!r.ok){alert('上传失败 '+f.name);continue}
-    if(!cur)newSession();
-    cur.messages.push({role:'user',content:'[已上传] '+f.name});
-    cur.updated=Date.now();save();render();
+    try{
+      const r=await fetch('/api/fs/upload',{method:'POST',body:fd});
+      tip.remove();
+      if(!r.ok){ alert('上传失败 '+f.name+'\n'+await r.text()); continue; }
+      const j=await r.json();
+      if(!cur)newSession();
+      cur.messages.push({role:'user',content:'[已上传] '+f.name+'（'+j.bytes+' 字节）'});
+      cur.updated=Date.now();save();render();
+    }catch(e){ tip.remove(); alert('上传异常：'+e); }
   }
 }
 
@@ -266,10 +282,10 @@ $('send').onclick=send;
 $('cmd').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('cmd').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,110)+'px'});
 
-$('plus').onclick=()=>{
-  const c=confirm('上传图片点「确定」，上传其它文件点「取消」');
-  (c?$('pickImage'):$('pickFile')).click();
-};
+$('plus').onclick=()=>{ $('actionSheet').style.display='flex'; };
+$('actCancel').onclick=()=>{ $('actionSheet').style.display='none'; };
+$('actImg').onclick=()=>{ $('actionSheet').style.display='none'; $('pickImage').click(); };
+$('actFile').onclick=()=>{ $('actionSheet').style.display='none'; $('pickFile').click(); };
 $('pickImage').onchange=e=>{uploadFiles(e.target.files);e.target.value=''};
 $('pickFile').onchange=e=>{uploadFiles(e.target.files);e.target.value=''};
 

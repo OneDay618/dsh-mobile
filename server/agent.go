@@ -470,7 +470,7 @@ func runAgentWithModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []s
 		msgs = append([]ChatMsg{{Role: "system", Content: systemPrompt()}}, msgs...)
 	}
 
-	for step := 0; step < 8; step++ {
+	for step := 0; step < 24; step++ {
 		reply, err := callLLMModel(key, msgs, model)
 		if err != nil {
 			msgs = append(msgs, ChatMsg{Role: "assistant", Content: "调用模型失败：" + err.Error()})
@@ -501,7 +501,7 @@ func runAgentWithModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []s
 			})
 		}
 	}
-	msgs = append(msgs, ChatMsg{Role: "assistant", Content: "（工具调用次数达到上限，先停在这里）"})
+	msgs = append(msgs, ChatMsg{Role: "assistant", Content: "我连续执行了 24 步工具调用，先停在这里。要继续的话说「继续」。"})
 	return msgs, trace
 }
 

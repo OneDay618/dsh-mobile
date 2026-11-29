@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "libdsh.h"
 #include "hid.h"
@@ -44,13 +45,14 @@ static const char *dsh_entitlements(void) {
     return buf;
 }
 
-@interface AppDelegate : UIResponder <UIApplicationDelegate>
+@interface AppDelegate : UIResponder <UIApplicationDelegate, WKUIDelegate, WKNavigationDelegate, UIDocumentPickerDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) WKWebView *web;
 @property (nonatomic, assign) int tries;
 @property (nonatomic, assign) BOOL uiLoaded;
 @property (nonatomic, assign) int startRc;
 @property (nonatomic, assign) BOOL external;
+@property (nonatomic, copy) void (^fileCompletion)(NSArray<NSURL *> *);
 - (void)loadUIExternal;
 - (void)loadUI;
 @end
@@ -76,6 +78,8 @@ static const char *dsh_entitlements(void) {
     self.web.backgroundColor = [UIColor blackColor];
     self.web.opaque = NO;
     [vc.view addSubview:self.web];
+    self.web.UIDelegate = self;
+    self.web.navigationDelegate = self;
 
     [self showDiagPage];
     NSLog(@"HID status: %s | ents: %s", dsh_hid_status(), dsh_entitlements());
