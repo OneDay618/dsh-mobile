@@ -159,10 +159,12 @@ func itoa(i int) string {
 	return string(b[p:])
 }
 
-func openURLFromC(u string) int {
-	cu := C.CString(u)
-	defer C.free(unsafe.Pointer(cu))
-	return int(C.dsh_open_url(cu))
+func init() {
+	openURLImpl = func(u string) int {
+		cu := C.CString(u)
+		defer C.free(unsafe.Pointer(cu))
+		return int(C.dsh_open_url(cu))
+	}
 }
 
 func init() {

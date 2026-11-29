@@ -445,6 +445,16 @@ func runAgent(key string, msgs []ChatMsg) ([]ChatMsg, []string) {
 	return msgs, trace
 }
 
+var openURLImpl func(string) int
+
+// 由 hid.go（lib 模式）在 init 里注入真实实现
+func openURLFromC(u string) int {
+	if openURLImpl == nil {
+		return -99
+	}
+	return openURLImpl(u)
+}
+
 var currentPort = 8765
 
 func urlQueryEscape(s string) string {
