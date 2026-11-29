@@ -51,6 +51,8 @@ static const char *dsh_entitlements(void) {
 @property (nonatomic, assign) BOOL uiLoaded;
 @property (nonatomic, assign) int startRc;
 @property (nonatomic, assign) BOOL external;
+- (void)loadUIExternal;
+- (void)loadUI;
 @end
 
 @implementation AppDelegate

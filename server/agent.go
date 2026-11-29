@@ -15,6 +15,7 @@ import (
 const (
 	apiBase   = "https://api.deepseek.com/chat/completions"
 	modelName = "deepseek-chat"
+	reasoner  = "deepseek-reasoner"
 	keyFile   = ".dsh_key"
 )
 
@@ -28,10 +29,11 @@ type ToolCall struct {
 }
 
 type ChatMsg struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string     `json:"tool_call_id,omitempty"`
+	Role             string     `json:"role"`
+	Content          string     `json:"content"`
+	ReasoningContent string     `json:"reasoning_content,omitempty"`
+	ToolCalls        []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID       string     `json:"tool_call_id,omitempty"`
 }
 
 type apiResp struct {
@@ -204,8 +206,12 @@ func systemPrompt() string {
 }
 
 func callLLM(key string, msgs []ChatMsg) (*ChatMsg, error) {
+	return callLLMModel(key, msgs, modelName)
+}
+
+func callLLMModel(key string, msgs []ChatMsg, model string) (*ChatMsg, error) {
 	body := map[string]interface{}{
-		"model":       modelName,
+		"model":       model,
 		"messages":    msgs,
 		"tools":       toolDefs,
 		"temperature": 0.3,
@@ -410,15 +416,26 @@ func execTool(name, argsJSON string) string {
 	return "未知工具 " + name
 }
 
-// runAgent 跑一轮：模型可能连续调工具，最多 8 步
+// runAgentModel 允许指定模型（deepseek-chat / deepseek-reasoner）
+func runAgentModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []string) {
+	if model == "" {
+		model = modelName
+	}
+	return runAgentWithModel(key, msgs, model)
+}
+
 func runAgent(key string, msgs []ChatMsg) ([]ChatMsg, []string) {
+	return runAgentWithModel(key, msgs, modelName)
+}
+
+func runAgentWithModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []string) {
 	var trace []string
 	if len(msgs) == 0 || msgs[0].Role != "system" {
 		msgs = append([]ChatMsg{{Role: "system", Content: systemPrompt()}}, msgs...)
 	}
 
 	for step := 0; step < 8; step++ {
-		reply, err := callLLM(key, msgs)
+		reply, err := callLLMModel(key, msgs, model)
 		if err != nil {
 			msgs = append(msgs, ChatMsg{Role: "assistant", Content: "调用模型失败：" + err.Error()})
 			return msgs, trace

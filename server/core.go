@@ -170,6 +170,7 @@ func serve(port int) error {
 		}
 		var req struct {
 			Messages []ChatMsg `json:"messages"`
+			Model    string    `json:"model"`
 		}
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 		if err := json.Unmarshal(b, &req); err != nil {
@@ -181,7 +182,7 @@ func serve(port int) error {
 			http.Error(w, "未配置 DeepSeek API Key", 428)
 			return
 		}
-		msgs, trace := runAgent(key, req.Messages)
+		msgs, trace := runAgentModel(key, req.Messages, req.Model)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{"messages": msgs, "trace": trace})
 	})
