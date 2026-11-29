@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"os"
 	"strconv"
-	"os"
 	"path/filepath"
 	"io"
 	"net/http"
