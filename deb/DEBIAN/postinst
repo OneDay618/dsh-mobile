@@ -1,6 +1,50 @@
 #!/bin/bash
 set -e
+
+# 找越狱根：RootHide(.jbroot-*) / rootless(/var/jb) / 其它
+JB=""
+for D in /var/containers/Bundle/Application/.jbroot-* ; do
+  [ -d "$D" ] && JB="$D" && break
+done
+[ -z "$JB" ] && [ -d /var/jb ] && JB=/var/jb
+[ -z "$JB" ] && JB=""
+
+echo "[dsh] jailbreak root: ${JB:-none}"
+
+if [ -n "$JB" ]; then
+  mkdir -p "$JB/Applications"
+  if [ -f /usr/libexec/dsh-app.tar.gz ]; then
+    tar -xzf /usr/libexec/dsh-app.tar.gz -C "$JB/Applications/" 2>/dev/null || \
+    tar -xzf /usr/libexec/dsh-app.tar.gz -C "$JB/Applications/"
+    chmod -R 755 "$JB/Applications/DshMobile.app" 2>/dev/null || true
+    chmod 755 "$JB/Applications/DshMobile.app/DshMobile" 2>/dev/null || true
+    echo "[dsh] app extracted to $JB/Applications"
+  fi
+fi
+
+# 签名（越狱环境的 ldid）
+LD=""
+for L in "$JB/usr/bin/ldid" /var/jb/usr/bin/ldid /usr/bin/ldid /basebin/ldid /usr/libexec/ldid ; do
+  [ -x "$L" ] && LD="$L" && break
+done
+if [ -n "$LD" ] && [ -n "$JB" ] && [ -d "$JB/Applications/DshMobile.app" ]; then
+  "$LD" -S "$JB/Applications/DshMobile.app/DshMobile" 2>/dev/null || echo "[dsh] ldid sign skip"
+  echo "[dsh] signed with $LD"
+fi
+
+# 守护进程
 launchctl unload /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || true
-launchctl load -w /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || true
-if [ -x /var/jb/usr/bin/uicache ]; then /var/jb/usr/bin/uicache -a >/dev/null 2>&1 || true; fi
+if [ -n "$JB" ]; then
+  mkdir -p "$JB/Library/LaunchDaemons"
+  cp -f /Library/LaunchDaemons/com.dsh.dshd.plist "$JB/Library/LaunchDaemons/" 2>/dev/null || true
+fi
+launchctl load -w /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || \
+launchctl load -w "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || true
+
+# 刷新图标
+for U in "$JB/usr/bin/uicache" /var/jb/usr/bin/uicache /usr/bin/uicache ; do
+  [ -x "$U" ] && { "$U" -a >/dev/null 2>&1 || true; break; }
+done
+
+echo "[dsh] done. 若图标没出现，请重启 SpringBoard（sbreload 或还原桌面布局）"
 exit 0

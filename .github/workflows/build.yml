@@ -82,18 +82,20 @@ jobs:
           zip -qry DshMobile.ipa Payload
           ls -la DshMobile.ipa
 
-      - name: Pack deb (app + daemon)
+      - name: Pack deb (no /Applications touch)
         run: |
           set -e
-          APP=deb/Applications/DshMobile.app
-          rm -rf "$APP" && mkdir -p "$APP"
-          cp app/DshMobile "$APP/"
-          cp app/Info.plist "$APP/"
-          cp assets/*.png "$APP/" || true
-          chmod +x "$APP/DshMobile"
+          rm -rf deb/Applications
           mkdir -p deb/usr/libexec
-          cp deb/usr/libexec/dshd deb/usr/libexec/dshd 2>/dev/null || true
-          chmod 755 deb/usr/libexec/dshd
+          STAGE=$(mktemp -d)
+          mkdir -p "$STAGE/DshMobile.app"
+          cp app/DshMobile "$STAGE/DshMobile.app/"
+          cp app/Info.plist "$STAGE/DshMobile.app/"
+          cp assets/*.png "$STAGE/DshMobile.app/" || true
+          chmod +x "$STAGE/DshMobile.app/DshMobile"
+          tar -czf deb/usr/libexec/dsh-app.tar.gz -C "$STAGE" DshMobile.app
+          rm -rf "$STAGE"
+          chmod 755 deb/usr/libexec/dshd deb/usr/libexec/dsh-app.tar.gz
           chmod +x deb/DEBIAN/postinst deb/DEBIAN/prerm
           dpkg-deb --build --root-owner-group deb DshDaemon.deb
           dpkg-deb -c DshDaemon.deb
