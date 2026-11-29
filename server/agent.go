@@ -206,10 +206,11 @@ func systemPrompt() string {
 }
 
 func allTools() []map[string]interface{} {
-	out := make([]map[string]interface{}, 0, len(toolDefs)+len(extraToolDefs)+len(extraToolDefs2))
+	out := make([]map[string]interface{}, 0, len(toolDefs)+len(extraToolDefs)+len(extraToolDefs2)+len(extraToolDefs3))
 	out = append(out, toolDefs...)
 	out = append(out, extraToolDefs...)
 	out = append(out, extraToolDefs2...)
+	out = append(out, extraToolDefs3...)
 	return out
 }
 
@@ -458,6 +459,8 @@ func runAgentWithModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []s
 				out = s2
 			} else if s3, ok := execExtraTool2(tc.Function.Name, tc.Function.Arguments); ok {
 				out = s3
+			} else if s4, ok := execExtraTool3(tc.Function.Name, tc.Function.Arguments); ok {
+				out = s4
 			}
 			var argsShort = tc.Function.Arguments
 			if len(argsShort) > 120 {

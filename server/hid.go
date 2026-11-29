@@ -13,6 +13,13 @@ int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
 int dsh_open(const char *bundleID);
 int dsh_after(double seconds, const char *cmd);
 int dsh_open_url(const char *url);
+int dsh_clip_set(const char *s);
+const char *dsh_clip_get(void);
+int dsh_notify(const char *title, const char *body);
+int dsh_vibrate(void);
+int dsh_say(const char *text);
+const char *dsh_list_apps(void);
+const char *dsh_device_info(void);
 */
 import "C"
 
@@ -165,6 +172,27 @@ func init() {
 	swipeImpl = func(x1, y1, x2, y2 float64, ms int) int {
 		return int(C.dsh_swipe(C.double(x1), C.double(y1), C.double(x2), C.double(y2), C.int(ms)))
 	}
+	clipSetImpl = func(s string) int {
+		cs := C.CString(s)
+		defer C.free(unsafe.Pointer(cs))
+		return int(C.dsh_clip_set(cs))
+	}
+	clipGetImpl = func() string { return C.GoString(C.dsh_clip_get()) }
+	notifyImpl = func(t, b string) int {
+		ct := C.CString(t)
+		cb := C.CString(b)
+		defer C.free(unsafe.Pointer(ct))
+		defer C.free(unsafe.Pointer(cb))
+		return int(C.dsh_notify(ct, cb))
+	}
+	vibrateImpl = func() int { return int(C.dsh_vibrate()) }
+	sayImpl = func(t string) int {
+		ct := C.CString(t)
+		defer C.free(unsafe.Pointer(ct))
+		return int(C.dsh_say(ct))
+	}
+	listAppsImpl = func() string { return C.GoString(C.dsh_list_apps()) }
+	deviceInfoImpl = func() string { return C.GoString(C.dsh_device_info()) }
 	openURLImpl = func(u string) int {
 		cu := C.CString(u)
 		defer C.free(unsafe.Pointer(cu))

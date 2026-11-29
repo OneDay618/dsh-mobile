@@ -13,4 +13,12 @@ int dsh_after(double seconds, const char *cmd);
 
 int dsh_open_url(const char *url);
 
+int dsh_clip_set(const char *s);
+const char *dsh_clip_get(void);
+int dsh_notify(const char *title, const char *body);
+int dsh_vibrate(void);
+int dsh_say(const char *text);
+const char *dsh_list_apps(void);
+const char *dsh_device_info(void);
+
 #endif

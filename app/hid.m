@@ -380,3 +380,137 @@ int dsh_open_url(const char *u) {
     if (!done) { return -3; }
     return ok ? 0 : -4;
 }
+
+
+// ================= 系统能力桥 =================
+#import <AudioToolbox/AudioToolbox.h>
+#import <AVFoundation/AVFoundation.h>
+#import <UserNotifications/UserNotifications.h>
+
+// 剪贴板
+int dsh_clip_set(const char *s) {
+    if (!s) return -1;
+    NSString *v = [NSString stringWithUTF8String:s];
+    __block int rc = -1;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [UIPasteboard generalPasteboard].string = v;
+        rc = 0;
+        dispatch_semaphore_signal(sem);
+    });
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)));
+    return rc;
+}
+
+char gClipBuf[8192];
+const char *dsh_clip_get(void) {
+    __block NSString *v = nil;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        v = [UIPasteboard generalPasteboard].string;
+        dispatch_semaphore_signal(sem);
+    });
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)));
+    if (!v) { gClipBuf[0] = 0; return gClipBuf; }
+    const char *u = [v UTF8String];
+    strncpy(gClipBuf, u ? u : "", sizeof(gClipBuf) - 1);
+    gClipBuf[sizeof(gClipBuf) - 1] = 0;
+    return gClipBuf;
+}
+
+// 本地通知
+int dsh_notify(const char *title, const char *body) {
+    NSString *t = [NSString stringWithUTF8String:title ? title : "DSH"];
+    NSString *b = [NSString stringWithUTF8String:body ? body : ""];
+    UNMutableNotificationContent *c = [[UNMutableNotificationContent alloc] init];
+    c.title = t;
+    c.body = b;
+    c.sound = [UNNotificationSound defaultSound];
+    UNTimeIntervalNotificationTrigger *tr = [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:1 repeats:NO];
+    UNNotificationRequest *req = [UNNotificationRequest requestWithIdentifier:[[NSUUID UUID] UUIDString]
+                                                                    content:c trigger:tr];
+    __block int rc = 0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+        completionHandler:^(BOOL granted, NSError *err) {
+            if (!granted) { rc = -2; dispatch_semaphore_signal(sem); return; }
+            [[UNUserNotificationCenter currentNotificationCenter] addNotificationRequest:req withCompletionHandler:^(NSError *e) {
+                rc = e ? -3 : 0;
+                dispatch_semaphore_signal(sem);
+            }];
+        }];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+    return rc;
+}
+
+// 震动
+int dsh_vibrate(void) {
+    __block int rc = 0;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+        dispatch_semaphore_signal(sem);
+    });
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)));
+    return rc;
+}
+
+// 朗读
+static AVSpeechSynthesizer *gSynth = nil;
+int dsh_say(const char *text) {
+    if (!text) return -1;
+    NSString *s = [NSString stringWithUTF8String:text];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!gSynth) { gSynth = [[AVSpeechSynthesizer alloc] init]; }
+        AVSpeechUtterance *u = [AVSpeechUtterance speechUtteranceWithString:s];
+        u.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"];
+        u.rate = 0.5;
+        [gSynth speakUtterance:u];
+    });
+    return 0;
+}
+
+// 列出已安装 App（bundleId \t 名称）
+char gAppsBuf[65536];
+const char *dsh_list_apps(void) {
+    gAppsBuf[0] = 0;
+    Class ws = NSClassFromString(@"LSApplicationWorkspace");
+    if (!ws) {
+        dlopen("/System/Library/PrivateFrameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
+        ws = NSClassFromString(@"LSApplicationWorkspace");
+    }
+    if (!ws) { return gAppsBuf; }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+    id workspace = [ws performSelector:NSSelectorFromString(@"defaultWorkspace")];
+    NSArray *apps = [workspace performSelector:NSSelectorFromString(@"allInstalledApplications")];
+#pragma clang diagnostic pop
+    NSMutableString *out = [NSMutableString string];
+    for (id app in apps) {
+        @try {
+            NSString *bid = [app performSelector:NSSelectorFromString(@"applicationIdentifier")];
+            NSString *name = [app performSelector:NSSelectorFromString(@"localizedName")];
+            if (bid.length) {
+                [out appendFormat:@"%@\t%@\n", bid, name ?: @""];
+            }
+        } @catch (NSException *e) {}
+        if (out.length > 60000) break;
+    }
+    const char *u = [out UTF8String];
+    strncpy(gAppsBuf, u ? u : "", sizeof(gAppsBuf) - 1);
+    return gAppsBuf;
+}
+
+// 设备信息
+char gDevBuf[1024];
+const char *dsh_device_info(void) {
+    UIDevice *d = [UIDevice currentDevice];
+    NSString *s = [NSString stringWithFormat:@"%@|%@|%@|%@|%.0fx%.0f@%.0fx",
+                   d.model, d.systemName, d.systemVersion, d.name,
+                   [UIScreen mainScreen].bounds.size.width,
+                   [UIScreen mainScreen].bounds.size.height,
+                   [UIScreen mainScreen].scale];
+    const char *u = [s UTF8String];
+    strncpy(gDevBuf, u ? u : "", sizeof(gDevBuf) - 1);
+    return gDevBuf;
+}
