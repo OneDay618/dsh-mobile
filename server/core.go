@@ -54,6 +54,7 @@ var extraRoutes func(*http.ServeMux)
 
 func serve(port int) error {
 	mux := http.NewServeMux()
+	registerFS(mux)
 	if extraRoutes != nil {
 		extraRoutes(mux)
 	}
