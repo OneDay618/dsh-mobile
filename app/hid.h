@@ -11,4 +11,6 @@ int dsh_shot(const char *path);
 
 int dsh_after(double seconds, const char *cmd);
 
+int dsh_open_url(const char *url);
+
 #endif

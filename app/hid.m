@@ -357,3 +357,26 @@ static int execCommandLine(NSString *line) {
     }
     return -2;
 }
+
+
+// 打开任意 URL（含私有 scheme），后台线程安全
+int dsh_open_url(const char *u) {
+    if (!u) { return -1; }
+    NSString *s = [NSString stringWithUTF8String:u];
+    NSURL *url = [NSURL URLWithString:s];
+    if (!url) { return -2; }
+
+    __block BOOL ok = NO;
+    __block BOOL done = NO;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+            ok = success; done = YES;
+            dispatch_semaphore_signal(sem);
+        }];
+    });
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)));
+    if (!done) { return -3; }
+    return ok ? 0 : -4;
+}

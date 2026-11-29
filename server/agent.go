@@ -119,6 +119,49 @@ var toolDefs = []map[string]interface{}{
 	{
 		"type": "function",
 		"function": map[string]interface{}{
+			"name":        "download_file",
+			"description": "从给定 URL 下载文件到沙盒。适合直链文件（图片、pdf、zip、ipa、源码包）。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"url":  map[string]interface{}{"type": "string"},
+					"path": map[string]interface{}{"type": "string", "description": "保存路径，如 /Documents/a.zip；留空则自动取名"},
+				},
+				"required": []string{"url"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "install_ipa",
+			"description": "用 TrollStore 安装沙盒里的一个 .ipa 文件（会弹出 TrollStore 的安装确认）。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path": map[string]interface{}{"type": "string", "description": "沙盒中的 ipa 路径"},
+				},
+				"required": []string{"path"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "open_url",
+			"description": "用系统打开一个 URL 或 App 的 URL scheme。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"url": map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"url"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
 			"name":        "delete_path",
 			"description": "删除文件或目录。",
 			"parameters": map[string]interface{}{
@@ -279,6 +322,81 @@ func execTool(name, argsJSON string) string {
 		}
 		return "已移动 " + a["from"] + " → " + a["to"]
 
+	case "download_file":
+		u := a["url"]
+		if u == "" {
+			return "错误：缺少 url"
+		}
+		path := a["path"]
+		if path == "" {
+			base := u
+			if i := strings.IndexByte(base, '?'); i >= 0 {
+				base = base[:i]
+			}
+			if i := strings.LastIndexByte(base, '/'); i >= 0 {
+				base = base[i+1:]
+			}
+			if base == "" {
+				base = "download.bin"
+			}
+			path = "/Documents/" + base
+		}
+		full, ok := safeJoin(root, path)
+		if !ok {
+			return "错误：路径越界"
+		}
+		os.MkdirAll(filepath.Dir(full), 0755)
+		req, err := http.NewRequest("GET", u, nil)
+		if err != nil {
+			return "错误：" + err.Error()
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15")
+		cli := &http.Client{Timeout: 300 * time.Second}
+		resp, err := cli.Do(req)
+		if err != nil {
+			return "下载失败：" + err.Error()
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return fmt.Sprintf("下载失败：HTTP %d", resp.StatusCode)
+		}
+		f, err := os.Create(full)
+		if err != nil {
+			return "错误：" + err.Error()
+		}
+		n, err := io.Copy(f, io.LimitReader(resp.Body, 2<<30))
+		f.Close()
+		if err != nil {
+			return "写入失败：" + err.Error()
+		}
+		return fmt.Sprintf("已下载 %d 字节到 %s", n, path)
+
+	case "install_ipa":
+		full, ok := safeJoin(root, a["path"])
+		if !ok {
+			return "错误：路径越界"
+		}
+		if !strings.HasSuffix(strings.ToLower(a["path"]), ".ipa") {
+			return "错误：只支持 .ipa"
+		}
+		if _, err := os.Stat(full); err != nil {
+			return "错误：文件不存在"
+		}
+		local := fmt.Sprintf("http://127.0.0.1:%d/api/fs/download?path=%s", currentPort, urlQueryEscape(a["path"]))
+		scheme := "apple-magnifier://install?url=" + urlQueryEscape(local)
+		rc := openURLFromC(scheme)
+		if rc != 0 {
+			return fmt.Sprintf("调用 TrollStore 失败（rc=%d）。可能这台设备没装 TrollStore，或 scheme 名字不同。", rc)
+		}
+		return "已交给 TrollStore 安装：" + a["path"] + "（屏幕上会弹确认）"
+
+	case "open_url":
+		rc := openURLFromC(a["url"])
+		if rc != 0 {
+			return fmt.Sprintf("打开失败 rc=%d", rc)
+		}
+		return "已打开 " + a["url"]
+
 	case "delete_path":
 		full, ok := safeJoin(root, a["path"])
 		if !ok || full == root {
@@ -325,6 +443,15 @@ func runAgent(key string, msgs []ChatMsg) ([]ChatMsg, []string) {
 	}
 	msgs = append(msgs, ChatMsg{Role: "assistant", Content: "（工具调用次数达到上限，先停在这里）"})
 	return msgs, trace
+}
+
+var currentPort = 8765
+
+func urlQueryEscape(s string) string {
+	return strings.NewReplacer(
+		"%", "%25", " ", "%20", "/", "%2F", "?", "%3F", "&", "%26",
+		"=", "%3D", "#", "%23", "+", "%2B",
+	).Replace(s)
 }
 
 func firstLine(s string) string {

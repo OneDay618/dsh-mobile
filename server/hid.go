@@ -12,11 +12,14 @@ int dsh_tap(double px, double py);
 int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
 int dsh_open(const char *bundleID);
 int dsh_after(double seconds, const char *cmd);
+int dsh_open_url(const char *url);
 */
 import "C"
 
 import (
 	"encoding/json"
+	"os"
+	"strconv"
 	"os"
 	"path/filepath"
 	"io"
@@ -154,4 +157,19 @@ func itoa(i int) string {
 		b[p] = '-'
 	}
 	return string(b[p:])
+}
+
+func openURLFromC(u string) int {
+	cu := C.CString(u)
+	defer C.free(unsafe.Pointer(cu))
+	return int(C.dsh_open_url(cu))
+}
+
+func init() {
+	// 让 agent 知道当前监听端口（install_ipa 构造本地下载链接用）
+	if p := os.Getenv("DSH_PORT"); p != "" {
+		if n, err := strconv.Atoi(p); err == nil && n > 0 {
+			currentPort = n
+		}
+	}
 }
