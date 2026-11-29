@@ -1,9 +1,9 @@
 <!doctype html><html lang=zh><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>DSH Mobile</title><style>
 :root{--bg:#0b0d10;--fg:#e8eaed;--dim:#8b949e;--accent:#4c8dff;--panel:#151a21;--line:#242c37}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,"PingFang SC",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,"PingFang SC",sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 header{position:sticky;top:0;background:rgba(11,13,16,.92);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center}
 .dot{width:8px;height:8px;border-radius:50%;background:#3fb950}
 #status{margin-left:auto;color:var(--dim);font-size:12px}
@@ -13,7 +13,7 @@ main{padding:12px 14px 130px;display:flex;flex-direction:column;gap:10px}
 .msg.err{border-color:#5c1f1f;background:#1d1414}
 .msg .meta{color:var(--dim);font-size:11px;margin-bottom:4px}
 footer{position:fixed;left:0;right:0;bottom:0;background:rgba(11,13,16,.96);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px}
-input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:11px 12px;font-size:15px;outline:none}
+input{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:11px 12px;font-size:16px;outline:none;-webkit-user-select:text;transform:translateZ(0)}
 button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:0 16px;font-size:15px;font-weight:600}
 </style></head><body>
 <header><span class=dot></span><b>DSH Mobile</b><span id=status>连接中…</span></header>
