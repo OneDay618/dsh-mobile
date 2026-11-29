@@ -4,6 +4,46 @@
 #include "libdsh.h"
 #include "hid.h"
 
+// 检查自己拿到哪些 entitlement —— 这决定了 HID 派发会不会被拒
+extern CFTypeRef SecTaskCopyValueForEntitlement(void *task, CFStringRef entitlement, CFErrorRef *error);
+extern void *SecTaskCreateFromSelf(CFAllocatorRef allocator);
+
+static const char *dsh_entitlements(void) {
+    static char buf[512];
+    buf[0] = 0;
+    void *task = SecTaskCreateFromSelf(kCFAllocatorDefault);
+    if (!task) {
+        snprintf(buf, sizeof(buf), "no SecTask");
+        return buf;
+    }
+    const char *keys[] = {
+        "platform-application",
+        "com.apple.private.hid.client.event-dispatch",
+        "com.apple.private.security.no-sandbox",
+        "com.apple.private.security.container-required",
+        "get-task-allow",
+        "task_for_pid-allow",
+        NULL
+    };
+    for (int i = 0; keys[i]; i++) {
+        CFStringRef k = CFStringCreateWithCString(kCFAllocatorDefault, keys[i], kCFStringEncodingUTF8);
+        CFTypeRef v = SecTaskCopyValueForEntitlement(task, k, NULL);
+        const char *label = keys[i];
+        if (strstr(label, "platform-application")) { label = "platform"; }
+        else if (strstr(label, "event-dispatch")) { label = "hid-dispatch"; }
+        else if (strstr(label, "no-sandbox")) { label = "no-sandbox"; }
+        else if (strstr(label, "container-required")) { label = "container-required"; }
+        else if (strstr(label, "get-task-allow")) { label = "get-task-allow"; }
+        else { label = "task_for_pid"; }
+        snprintf(buf + strlen(buf), sizeof(buf) - strlen(buf), "%s=%s ", label,
+                 v ? "Y" : "N");
+        if (v) { CFRelease(v); }
+        CFRelease(k);
+    }
+    CFRelease(task);
+    return buf;
+}
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) WKWebView *web;
@@ -36,7 +76,7 @@
     [vc.view addSubview:self.web];
 
     [self showDiagPage];
-    NSLog(@"HID status: %s", dsh_hid_status());
+    NSLog(@"HID status: %s | ents: %s", dsh_hid_status(), dsh_entitlements());
     [self probeExternalWithRetry:0];
     return YES;
 }
@@ -142,6 +182,10 @@
 }
 
 @end
+
+const char *dsh_entitlements_str(void) {
+    return dsh_entitlements();
+}
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {

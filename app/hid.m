@@ -21,6 +21,8 @@ static void (*pDispatch)(IOHIDEventSystemClientRef, IOHIDEventRef) = NULL;
 static IOHIDEventSystemClientRef (*pCreateClient)(CFAllocatorRef) = NULL;
 static void (*pSetInt)(IOHIDEventRef, uint32_t, long) = NULL;
 static void (*pSetDispatchQueue)(IOHIDEventSystemClientRef, dispatch_queue_t) = NULL;
+static IOHIDEventSystemClientRef (*pCreateWithType)(CFAllocatorRef, int, CFDictionaryRef) = NULL;
+static char gClientMode[64] = "none";
 static IOHIDEventRef (*pDigitizerEvent)(CFAllocatorRef, uint64_t, int, uint32_t, uint32_t,
                                         uint32_t, uint32_t, double, double, double,
                                         double, double, int, int, void *, uint32_t,
@@ -54,6 +56,7 @@ static void ensureHID(void) {
         pDispatch = dlsym(h, "IOHIDEventSystemClientDispatchEvent");
         pFingerEvent = dlsym(h, "IOHIDEventCreateDigitizerFingerEvent");
         pSetInt = dlsym(h, "IOHIDEventSetIntegerValue");
+        pCreateWithType = dlsym(h, "IOHIDEventSystemClientCreateWithType");
         pSetDispatchQueue = dlsym(h, "IOHIDEventSystemClientSetDispatchQueue");
         pDigitizerEvent = dlsym(h, "IOHIDEventCreateDigitizerEvent");
         if (!pCreateClient || !pDispatch || !pFingerEvent) {
@@ -61,7 +64,15 @@ static void ensureHID(void) {
                      pCreateClient, pDispatch, pFingerEvent);
             return;
         }
-        gClient = pCreateClient(kCFAllocatorDefault);
+        // 关键：注入型 client（type=2），普通 Create 只是观察者，派发无效
+        if (pCreateWithType) {
+            gClient = pCreateWithType(kCFAllocatorDefault, 2, NULL);
+            if (gClient) { snprintf(gClientMode, sizeof(gClientMode), "inject"); }
+        }
+        if (!gClient) {
+            gClient = pCreateClient(kCFAllocatorDefault);
+            if (gClient) { snprintf(gClientMode, sizeof(gClientMode), "monitor"); }
+        }
         if (gClient && pSetDispatchQueue) {
             pSetDispatchQueue(gClient, dispatch_get_main_queue());
         }
@@ -75,7 +86,9 @@ static void ensureHID(void) {
 
 const char *dsh_hid_status(void) {
     ensureHID();
-    return gErr;
+    static char buf[160];
+    snprintf(buf, sizeof(buf), "%s (client=%s)", gErr, gClientMode);
+    return buf;
 }
 
 static void fireFinger(double x, double y, uint32_t mask) {

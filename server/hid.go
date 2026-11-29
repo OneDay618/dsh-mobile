@@ -6,6 +6,7 @@ package main
 #include <stdlib.h>
 const char *dsh_hid_status(void);
 const char *dsh_shot_status(void);
+const char *dsh_entitlements_str(void);
 int dsh_shot(const char *path);
 int dsh_tap(double px, double py);
 int dsh_swipe(double x1, double y1, double x2, double y2, int ms);
@@ -66,6 +67,14 @@ func registerHID(mux *http.ServeMux) {
 		}
 		rc := C.dsh_swipe(C.double(req.X1), C.double(req.Y1), C.double(req.X2), C.double(req.Y2), C.int(req.Ms))
 		json.NewEncoder(w).Encode(map[string]interface{}{"rc": int(rc)})
+	})
+
+	mux.HandleFunc("/api/diag", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{
+			"hid":  C.GoString(C.dsh_hid_status()),
+			"ents": C.GoString(C.dsh_entitlements_str()),
+		})
 	})
 
 	mux.HandleFunc("/api/after", func(w http.ResponseWriter, r *http.Request) {

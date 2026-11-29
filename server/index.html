@@ -51,7 +51,7 @@ else{const r=await fetch('/api/exec',{method:'POST',headers:{'Content-Type':'app
 document.getElementById('send').onclick=async()=>{const i=document.getElementById('cmd');const v=i.value.trim();if(!v)return;i.value='';await run(v)};
 document.getElementById('cmd').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('send').click()});
 ping();setInterval(ping,5000);
-fetch('/api/hid').then(r=>r.json()).then(j=>add('HID: '+j.status,j.status==='ok'?'':'err','注入通道')).catch(()=>{});
+fetch('/api/diag').then(r=>r.json()).then(j=>{add('HID: '+j.hid,j.hid.indexOf('ok')===0?'':'err','注入通道');add(j.ents,j.ents.indexOf('hid-dispatch=Y')>=0?'':'err','权限')}).catch(()=>{});
 fetch('/api/shotinfo').then(r=>r.json()).then(j=>add('截图: '+j.status,j.status==='ok'?'':'err','能力探测')).catch(()=>{});
 add('命令：tap x y ｜ swipe x1 y1 x2 y2 ｜ open 包名 ｜ shot','','就绪');
 </script></body></html>
