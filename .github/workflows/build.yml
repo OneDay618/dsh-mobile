@@ -94,6 +94,7 @@ jobs:
           cp assets/*.png "$STAGE/DshMobile.app/" || true
           chmod +x "$STAGE/DshMobile.app/DshMobile"
           tar -czf deb/usr/libexec/dsh-app.tar.gz -C "$STAGE" DshMobile.app
+          test -f deb/usr/libexec/dsh-ent.plist && echo "ent ok" || echo "ent MISSING"
           rm -rf "$STAGE"
           chmod 755 deb/usr/libexec/dshd deb/usr/libexec/dsh-app.tar.gz
           chmod +x deb/DEBIAN/postinst deb/DEBIAN/prerm
