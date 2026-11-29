@@ -206,7 +206,7 @@ func serve(port int) error {
 		io.WriteString(w, indexHTML)
 	})
 
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	addr := fmt.Sprintf("0.0.0.0:%d", port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
