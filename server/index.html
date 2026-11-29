@@ -2,7 +2,7 @@
 <meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name=apple-mobile-web-app-capable content=yes>
 <title>DSH</title>
-<!-- __DSH_UI_VER=19 -->
+<!-- __DSH_UI_VER=21 -->
 <style>
 :root{
   --safe-top: env(safe-area-inset-top, 0px);
@@ -390,6 +390,29 @@ async function checkKey(){
   catch(e){$('status').textContent='离线';return false}
 }
 
+function reportUI(extra){
+  try{
+    var st={
+      ver:'21',
+      ts:Date.now(),
+      title:(document.getElementById('title')||{}).textContent||'',
+      logChildren:(document.getElementById('log')||{children:{length:0}}).children.length,
+      bound:{
+        send:typeof (document.getElementById('send')||{}).onclick,
+        gear:typeof (document.getElementById('gear')||{}).onclick,
+        plus:typeof (document.getElementById('plus')||{}).onclick,
+        menu:typeof (document.getElementById('menu')||{}).onclick
+      },
+      store:store===window.localStorage?'localStorage':'memory',
+      err:window.__dshErr||null
+    };
+    if(extra) for(var k in extra) st[k]=extra[k];
+    fetch('/api/uiok',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(st)});
+  }catch(e){}
+}
+window.__dshErr=null;
+window.addEventListener('error',function(ev){ window.__dshErr=String(ev.message||ev.error); });
+
 window.addEventListener('load',function(){
   try{
     applyTheme(theme);
@@ -401,5 +424,6 @@ window.addEventListener('load',function(){
       d.textContent='初始化失败: '+(e&&e.message?e.message:e); b.appendChild(d); }
   }
   checkKey().then(function(ok){ if(!ok) try{openSheet()}catch(_){} }).catch(function(){});
+  setTimeout(function(){ reportUI({stage:'init'}); }, 300);
 });
 </script></body></html>

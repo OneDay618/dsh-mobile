@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -177,6 +178,22 @@ func serve(port int) error {
 		json.NewEncoder(w).Encode(map[string]string{"has": has, "tail": lastN(k, 4)})
 	})
 
+	var lastUI atomic.Value
+	lastUI.Store("{}")
+
+	mux.HandleFunc("/api/uiok", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		if len(b) > 0 {
+			lastUI.Store(string(b))
+		}
+		w.Write([]byte("ok"))
+	})
+
+	mux.HandleFunc("/api/uistatus", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(lastUI.Load().(string)))
+	})
+
 	mux.HandleFunc("/api/chat", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "POST only", 405)
@@ -202,6 +219,15 @@ func serve(port int) error {
 	})
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			override := filepath.Join(homeDir(), "Documents", "index.html")
+			if b, err := os.ReadFile(override); err == nil && len(b) > 2000 {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store, must-revalidate")
+				w.Write(b)
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, indexHTML)
 	})
