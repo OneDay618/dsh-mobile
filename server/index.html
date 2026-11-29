@@ -2,6 +2,7 @@
 <meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name=apple-mobile-web-app-capable content=yes>
 <title>DSH</title>
+<!-- __DSH_UI_VER=19 -->
 <style>
 :root{
   --safe-top: env(safe-area-inset-top, 0px);
@@ -142,15 +143,44 @@ textarea{flex:1;background:var(--panel);border:1px solid var(--line);border-radi
 </div></div>
 
 <script>
+window.onerror=function(m,s,l,c){
+  try{
+    var b=document.getElementById('log');
+    if(b && !document.getElementById('_errbox')){
+      var d=document.createElement('div');
+      d.id='_errbox'; d.className='msg err';
+      d.textContent='页面脚本错误: '+m+' @'+l+':'+c;
+      b.appendChild(d);
+    }
+  }catch(_){}
+};
+
 const $=id=>document.getElementById(id);
 const LS='dsh_sessions_v1', LSC='dsh_current_v1', LSM='dsh_model_v1', LST='dsh_theme_v1';
 
+// localStorage 在部分 WKWebView 配置下会抛 SecurityError —— 必须有兜底
+const store=(function(){
+  var mem={};
+  try{
+    var k='__dsh_t';
+    window.localStorage.setItem(k,'1');
+    window.localStorage.removeItem(k);
+    return window.localStorage;
+  }catch(e){
+    return {
+      getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null},
+      setItem:function(k,v){mem[k]=String(v)},
+      removeItem:function(k){delete mem[k]}
+    };
+  }
+})();
+
 let sessions=[], cur=null, busy=false;
-let model=localStorage.getItem(LSM)||'deepseek-chat';
-let theme=localStorage.getItem(LST)||'dark';
+let model=store.getItem(LSM)||'deepseek-chat';
+let theme=store.getItem(LST)||'dark';
 
 function applyTheme(t){
-  theme=t; localStorage.setItem(LST,t);
+  theme=t; store.setItem(LST,t);
   document.body.className = t==='fish' ? 'theme-fish' : '';
   document.querySelectorAll('.themeRow button').forEach(b=>{
     b.classList.toggle('on', b.dataset.theme===t);
@@ -161,6 +191,56 @@ document.querySelectorAll('.themeRow button').forEach(b=>{
 });
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+function save(){
+  store.setItem(LS, JSON.stringify(sessions));
+  if(cur) store.setItem(LSC, cur.id);
+}
+function load(){
+  try{ sessions = JSON.parse(store.getItem(LS) || '[]'); }catch(e){ sessions = []; }
+  if(!Array.isArray(sessions)) sessions = [];
+  var id = store.getItem(LSC);
+  cur = sessions.find(function(s){ return s.id === id; }) || sessions[0] || null;
+}
+function newSession(){
+  var s = {id:uid(), title:'新会话', messages:[], updated:Date.now()};
+  sessions.unshift(s);
+  cur = s;
+  save(); renderSessions(); render();
+  try{ closeDrawer(); }catch(e){}
+}
+function pickSession(id){
+  cur = sessions.find(function(s){ return s.id === id; }) || null;
+  save(); renderSessions(); render();
+  try{ closeDrawer(); }catch(e){}
+}
+function delSession(id, e){
+  if(e && e.stopPropagation) e.stopPropagation();
+  sessions = sessions.filter(function(s){ return s.id !== id; });
+  if(cur && cur.id === id) cur = sessions[0] || null;
+  save(); renderSessions(); render();
+}
+function renderSessions(){
+  var box = $('sessions');
+  if(!box) return;
+  box.innerHTML = '';
+  if(!sessions.length){
+    box.innerHTML = '<div class="sess"><span class="t" style="color:var(--dim)">还没有会话</span></div>';
+    return;
+  }
+  sessions.forEach(function(s){
+    var d = document.createElement('div');
+    d.className = 'sess' + (cur && cur.id === s.id ? ' on' : '');
+    d.onclick = function(){ pickSession(s.id); };
+    var t = document.createElement('span'); t.className='t'; t.textContent = s.title || '会话';
+    var dt = document.createElement('span'); dt.className='d'; dt.textContent = new Date(s.updated||Date.now()).toLocaleDateString();
+    var x = document.createElement('span'); x.className='x'; x.textContent='×';
+    x.onclick = function(ev){ delSession(s.id, ev); };
+    d.appendChild(t); d.appendChild(dt); d.appendChild(x);
+    box.appendChild(d);
+  });
+}
+
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function mdToHtml(text){
   var blocks=[];
@@ -296,8 +376,8 @@ function openSheet(){
 }
 $('gear').onclick=openSheet;
 $('keyCancel').onclick=()=>{$('sheet').style.display='none'};
-$('mChat').onclick=()=>{model='deepseek-chat';localStorage.setItem(LSM,model);$('mChat').classList.add('on');$('mReason').classList.remove('on')};
-$('mReason').onclick=()=>{model='deepseek-reasoner';localStorage.setItem(LSM,model);$('mReason').classList.add('on');$('mChat').classList.remove('on')};
+$('mChat').onclick=()=>{model='deepseek-chat';store.setItem(LSM,model);$('mChat').classList.add('on');$('mReason').classList.remove('on')};
+$('mReason').onclick=()=>{model='deepseek-reasoner';store.setItem(LSM,model);$('mReason').classList.add('on');$('mChat').classList.remove('on')};
 if(model==='deepseek-reasoner'){$('mReason').classList.add('on');$('mChat').classList.remove('on')}
 
 $('keySave').onclick=async()=>{
@@ -310,11 +390,16 @@ async function checkKey(){
   catch(e){$('status').textContent='离线';return false}
 }
 
-window.addEventListener('load',async()=>{
-  applyTheme(theme);
-  load();
-  if(!sessions.length)newSession();else{renderSessions();render()}
-  const ok=await checkKey();
-  if(!ok)openSheet();
+window.addEventListener('load',function(){
+  try{
+    applyTheme(theme);
+    load();
+    if(!sessions.length){ newSession(); } else { renderSessions(); render(); }
+  }catch(e){
+    var b=$('log');
+    if(b){ var d=document.createElement('div'); d.className='msg err';
+      d.textContent='初始化失败: '+(e&&e.message?e.message:e); b.appendChild(d); }
+  }
+  checkKey().then(function(ok){ if(!ok) try{openSheet()}catch(_){} }).catch(function(){});
 });
 </script></body></html>
