@@ -189,18 +189,14 @@ function bubble(role,text){
   const m=document.createElement('div');m.className='meta';
   m.textContent=role==='user'?'你':'DSH';
   d.appendChild(m);
-  if(role==='assistant'){
-    const body=document.createElement('div');body.className='md';
-    body.innerHTML=mdToHtml(text);
-    d.appendChild(body);
-    d.style.whiteSpace='normal';
-  }else{
-    d.appendChild(document.createTextNode(text));
-  }
+  d.appendChild(document.createTextNode(text == null ? '' : String(text)));
   return d;
 }
 
 function render(){
+  try{ renderInner(); }catch(e){ console.log('render error', e); }
+}
+function renderInner(){
   const box=$('log');box.innerHTML='';
   $('title').textContent=cur?cur.title:'新会话';
   if(!cur)return;

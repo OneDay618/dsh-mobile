@@ -222,6 +222,10 @@ func registerFS(mux *http.ServeMux) {
 			return
 		}
 		defer file.Close()
+		if err := os.MkdirAll(base, 0755); err != nil {
+			http.Error(w, "mkdir failed: "+err.Error(), 500)
+			return
+		}
 		dst := filepath.Join(base, filepath.Base(hdr.Filename))
 		out, err := os.Create(dst)
 		if err != nil {
