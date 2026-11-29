@@ -205,6 +205,13 @@ func systemPrompt() string {
 		"\n5. 用户说的语言就是回复语言。"
 }
 
+func allTools() []map[string]interface{} {
+	out := make([]map[string]interface{}, 0, len(toolDefs)+len(extraToolDefs))
+	out = append(out, toolDefs...)
+	out = append(out, extraToolDefs...)
+	return out
+}
+
 func callLLM(key string, msgs []ChatMsg) (*ChatMsg, error) {
 	return callLLMModel(key, msgs, modelName)
 }
@@ -213,7 +220,7 @@ func callLLMModel(key string, msgs []ChatMsg, model string) (*ChatMsg, error) {
 	body := map[string]interface{}{
 		"model":       model,
 		"messages":    msgs,
-		"tools":       toolDefs,
+		"tools":       allTools(),
 		"temperature": 0.3,
 	}
 	buf, _ := json.Marshal(body)
@@ -446,6 +453,9 @@ func runAgentWithModel(key string, msgs []ChatMsg, model string) ([]ChatMsg, []s
 		}
 		for _, tc := range reply.ToolCalls {
 			out := execTool(tc.Function.Name, tc.Function.Arguments)
+			if s2, ok := execExtraTool(tc.Function.Name, tc.Function.Arguments); ok {
+				out = s2
+			}
 			var argsShort = tc.Function.Arguments
 			if len(argsShort) > 120 {
 				argsShort = argsShort[:120] + "..."
