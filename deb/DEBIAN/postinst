@@ -1,7 +1,6 @@
 #!/bin/bash
 set -e
 
-# 找越狱根：RootHide(.jbroot-*) / rootless(/var/jb) / rootful
 JB=""
 for D in /var/containers/Bundle/Application/.jbroot-* ; do
   [ -d "$D" ] && JB="$D" && break
@@ -12,54 +11,73 @@ done
 echo "[dsh] jailbreak root: ${JB:-none}"
 
 if [ -n "$JB" ]; then
+  # 1. 解压 app 到 jbroot/Applications
   mkdir -p "$JB/Applications"
   if [ -f /usr/libexec/dsh-app.tar.gz ]; then
-    tar -xzf /usr/libexec/dsh-app.tar.gz -C "$JB/Applications/"
+    tar -xzf /usr/libexec/dsh-app.tar.gz -C "$JB/Applications/" || true
     chmod -R 755 "$JB/Applications/DshMobile.app" 2>/dev/null || true
-    chmod 755 "$JB/Applications/DshMobile.app/DshMobile" 2>/dev/null || true
-    echo "[dsh] app extracted to $JB/Applications"
+    echo "[dsh] app -> $JB/Applications"
   fi
-  # 让 app 能读到 entitlements 文件
+
+  # 2. 生成 launchd plist（不通过 dpkg，避开 rootfs 只读）
+  mkdir -p "$JB/Library/LaunchDaemons"
+  cat > "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>com.dsh.dshd</string>
+	<key>ProgramArguments</key><array><string>DSHD_BIN</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key><string>DSHD_PATH</string>
+		<key>DSH_PORT</key><string>8766</string>
+	</dict>
+</dict>
+</plist>
+PLIST
+
+  sed -i '' "s|DSHD_BIN|$JB/usr/libexec/dshd|" "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || \
+  sed -i "s|DSHD_BIN|$JB/usr/libexec/dshd|" "$JB/Library/LaunchDaemons/com.dsh.dshd.plist"
+  sed -i '' "s|DSHD_PATH|$JB/usr/bin:$JB/bin:/usr/bin:/bin|" "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || \
+  sed -i "s|DSHD_PATH|$JB/usr/bin:$JB/bin:/usr/bin:/bin|" "$JB/Library/LaunchDaemons/com.dsh.dshd.plist"
+
+  # 3. 守护进程二进制
+  if [ -f /usr/libexec/dshd ]; then
+    mkdir -p "$JB/usr/libexec"
+    cp -f /usr/libexec/dshd "$JB/usr/libexec/dshd" 2>/dev/null || true
+    chmod 755 "$JB/usr/libexec/dshd" 2>/dev/null || true
+  fi
   if [ -f /usr/libexec/dsh-ent.plist ]; then
     cp -f /usr/libexec/dsh-ent.plist "$JB/usr/libexec/dsh-ent.plist" 2>/dev/null || true
   fi
 fi
 
-# 签名：带 platform-application 等 entitlements
+# 4. 签名
 LD=""
-for L in "${JB}/usr/bin/ldid" /var/jb/usr/bin/ldid /usr/bin/ldid /basebin/ldid /usr/libexec/ldid ; do
-  if [ -x "$L" ]; then LD="$L"; break; fi
+for L in "${JB}/usr/bin/ldid" /var/jb/usr/bin/ldid /usr/bin/ldid /basebin/ldid ; do
+  [ -x "$L" ] && { LD="$L"; break; }
 done
-
 ENT=""
 for E in "${JB}/usr/libexec/dsh-ent.plist" /usr/libexec/dsh-ent.plist ; do
-  if [ -f "$E" ]; then ENT="$E"; break; fi
+  [ -f "$E" ] && { ENT="$E"; break; }
 done
-
 APP="${JB}/Applications/DshMobile.app/DshMobile"
-
 if [ -n "$LD" ] && [ -n "$ENT" ] && [ -f "$APP" ]; then
-  "$LD" -S"$ENT" "$APP" && echo "[dsh] signed with entitlements: $ENT" || echo "[dsh] ldid failed"
-  # 顺带签一下守护进程
-  if [ -f "${JB}/usr/libexec/dshd" ]; then
-    "$LD" -S"$ENT" "${JB}/usr/libexec/dshd" 2>/dev/null || true
-  fi
+  "$LD" -S"$ENT" "$APP" && echo "[dsh] signed: $ENT" || echo "[dsh] ldid failed"
 elif [ -n "$LD" ] && [ -f "$APP" ]; then
-  "$LD" -S "$APP" && echo "[dsh] signed (no entitlements file)"
+  "$LD" -S "$APP" && echo "[dsh] signed (basic)"
 else
-  echo "[dsh] skip signing (ldid=$LD ent=$ENT app=$APP)"
+  echo "[dsh] skip sign ldid=$LD ent=$ENT app=$APP"
 fi
 
-# 守护进程
-launchctl unload /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || true
-if [ -n "$JB" ]; then
-  mkdir -p "$JB/Library/LaunchDaemons"
-  cp -f /Library/LaunchDaemons/com.dsh.dshd.plist "$JB/Library/LaunchDaemons/" 2>/dev/null || true
-fi
-launchctl load -w /Library/LaunchDaemons/com.dsh.dshd.plist 2>/dev/null || \
-launchctl load -w "${JB}/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || true
+# 5. 起守护进程
+launchctl unload "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || true
+launchctl load -w "$JB/Library/LaunchDaemons/com.dsh.dshd.plist" 2>/dev/null || true
 
-# 刷新图标
+# 6. 刷新图标
 for U in "${JB}/usr/bin/uicache" /var/jb/usr/bin/uicache /usr/bin/uicache ; do
   [ -x "$U" ] && { "$U" -a >/dev/null 2>&1 || true; break; }
 done

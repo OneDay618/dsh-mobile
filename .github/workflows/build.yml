@@ -97,6 +97,7 @@ jobs:
           test -f deb/usr/libexec/dsh-ent.plist && echo "ent ok" || echo "ent MISSING"
           rm -rf "$STAGE"
           chmod 755 deb/usr/libexec/dshd deb/usr/libexec/dsh-app.tar.gz
+          rm -rf deb/Library deb/Applications
           chmod +x deb/DEBIAN/postinst deb/DEBIAN/prerm
           dpkg-deb --build --root-owner-group deb DshDaemon.deb
           dpkg-deb -c DshDaemon.deb
