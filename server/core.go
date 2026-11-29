@@ -112,6 +112,49 @@ func serve(port int) error {
 		})
 	})
 
+	mux.HandleFunc("/api/key", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var req struct{ Key string `json:"key"` }
+			b, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+			json.Unmarshal(b, &req)
+			if err := saveKey(req.Key); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]string{"ok": "1"})
+			return
+		}
+		k := loadKey()
+		has := "0"
+		if k != "" {
+			has = "1"
+		}
+		json.NewEncoder(w).Encode(map[string]string{"has": has, "tail": lastN(k, 4)})
+	})
+
+	mux.HandleFunc("/api/chat", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		var req struct {
+			Messages []ChatMsg `json:"messages"`
+		}
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 8<<20))
+		if err := json.Unmarshal(b, &req); err != nil {
+			http.Error(w, "bad json", 400)
+			return
+		}
+		key := loadKey()
+		if key == "" {
+			http.Error(w, "未配置 DeepSeek API Key", 428)
+			return
+		}
+		msgs, trace := runAgent(key, req.Messages)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"messages": msgs, "trace": trace})
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		io.WriteString(w, indexHTML)
@@ -128,5 +171,12 @@ func serve(port int) error {
 
 //go:embed index.html
 var indexHTML string
+
+func lastN(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
+}
 
 var _ = strings.TrimSpace

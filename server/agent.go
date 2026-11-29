@@ -1,0 +1,338 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	apiBase   = "https://api.deepseek.com/chat/completions"
+	modelName = "deepseek-chat"
+	keyFile   = ".dsh_key"
+)
+
+type ToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
+type ChatMsg struct {
+	Role       string     `json:"role"`
+	Content    string     `json:"content"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+type apiResp struct {
+	Choices []struct {
+		Message ChatMsg `json:"message"`
+	} `json:"choices"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+var toolDefs = []map[string]interface{}{
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "list_dir",
+			"description": "列出沙盒内某个目录的文件和子目录。路径以 / 开头，/ 表示根目录。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path": map[string]interface{}{"type": "string", "description": "目录路径，如 / 或 /Documents"},
+				},
+				"required": []string{"path"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "read_file",
+			"description": "读取沙盒内一个文本文件的内容。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path": map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"path"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "write_file",
+			"description": "在沙盒内创建或覆盖写入一个文本文件。会自动创建上级目录。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path":    map[string]interface{}{"type": "string"},
+					"content": map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"path", "content"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "make_dir",
+			"description": "创建目录（含多级）。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path": map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"path"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "move_path",
+			"description": "移动或重命名文件/目录。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"from": map[string]interface{}{"type": "string"},
+					"to":   map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"from", "to"},
+			},
+		},
+	},
+	{
+		"type": "function",
+		"function": map[string]interface{}{
+			"name":        "delete_path",
+			"description": "删除文件或目录。",
+			"parameters": map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"path": map[string]interface{}{"type": "string"},
+				},
+				"required": []string{"path"},
+			},
+		},
+	},
+}
+
+func keyPath() string {
+	return filepath.Join(homeDir(), "Documents", keyFile)
+}
+
+func loadKey() string {
+	b, err := os.ReadFile(keyPath())
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func saveKey(k string) error {
+	p := keyPath()
+	os.MkdirAll(filepath.Dir(p), 0755)
+	return os.WriteFile(p, []byte(strings.TrimSpace(k)), 0600)
+}
+
+func systemPrompt() string {
+	return "你是运行在 iPhone 上的 DSH 文件助手。用户会用自然语言让你做事：写代码、做文档、整理文件。" +
+		"\n\n规则：" +
+		"\n1. 所有路径都相对于沙盒根目录 /，你只能访问沙盒内的文件。" +
+		"\n2. 需要看现有文件时先 list_dir 或 read_file，不要凭猜测。" +
+		"\n3. 要产出东西就用 write_file 真正写进文件，不要只在回复里贴内容。" +
+		"\n4. 做完后用一两句话说明你创建/修改了哪些文件，路径要写清楚。" +
+		"\n5. 用户说的语言就是回复语言。"
+}
+
+func callLLM(key string, msgs []ChatMsg) (*ChatMsg, error) {
+	body := map[string]interface{}{
+		"model":       modelName,
+		"messages":    msgs,
+		"tools":       toolDefs,
+		"temperature": 0.3,
+	}
+	buf, _ := json.Marshal(body)
+	req, err := http.NewRequest("POST", apiBase, bytes.NewReader(buf))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+key)
+
+	cli := &http.Client{Timeout: 120 * time.Second}
+	resp, err := cli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+
+	var ar apiResp
+	if err := json.Unmarshal(raw, &ar); err != nil {
+		return nil, fmt.Errorf("bad response: %s", string(raw[:min(len(raw), 300)]))
+	}
+	if ar.Error != nil {
+		return nil, fmt.Errorf("%s", ar.Error.Message)
+	}
+	if len(ar.Choices) == 0 {
+		return nil, fmt.Errorf("empty choices: %s", string(raw[:min(len(raw), 300)]))
+	}
+	return &ar.Choices[0].Message, nil
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func execTool(name, argsJSON string) string {
+	var a map[string]string
+	json.Unmarshal([]byte(argsJSON), &a)
+	root := homeDir()
+
+	switch name {
+	case "list_dir":
+		full, ok := safeJoin(root, a["path"])
+		if !ok {
+			return "错误：路径越界"
+		}
+		ents, err := os.ReadDir(full)
+		if err != nil {
+			return "错误：" + err.Error()
+		}
+		var sb strings.Builder
+		for _, e := range ents {
+			info, _ := e.Info()
+			if e.IsDir() {
+				sb.WriteString("[目录] " + e.Name() + "\n")
+			} else if info != nil {
+				sb.WriteString(fmt.Sprintf("[文件] %s (%d 字节)\n", e.Name(), info.Size()))
+			}
+		}
+		if sb.Len() == 0 {
+			return "（空目录）"
+		}
+		return sb.String()
+
+	case "read_file":
+		full, ok := safeJoin(root, a["path"])
+		if !ok {
+			return "错误：路径越界"
+		}
+		b, err := os.ReadFile(full)
+		if err != nil {
+			return "错误：" + err.Error()
+		}
+		if len(b) > 200000 {
+			b = b[:200000]
+		}
+		return string(b)
+
+	case "write_file":
+		full, ok := safeJoin(root, a["path"])
+		if !ok {
+			return "错误：路径越界"
+		}
+		os.MkdirAll(filepath.Dir(full), 0755)
+		if err := os.WriteFile(full, []byte(a["content"]), 0644); err != nil {
+			return "错误：" + err.Error()
+		}
+		return fmt.Sprintf("已写入 %s（%d 字节）", a["path"], len(a["content"]))
+
+	case "make_dir":
+		full, ok := safeJoin(root, a["path"])
+		if !ok {
+			return "错误：路径越界"
+		}
+		if err := os.MkdirAll(full, 0755); err != nil {
+			return "错误：" + err.Error()
+		}
+		return "已创建目录 " + a["path"]
+
+	case "move_path":
+		f1, ok1 := safeJoin(root, a["from"])
+		f2, ok2 := safeJoin(root, a["to"])
+		if !ok1 || !ok2 {
+			return "错误：路径越界"
+		}
+		os.MkdirAll(filepath.Dir(f2), 0755)
+		if err := os.Rename(f1, f2); err != nil {
+			return "错误：" + err.Error()
+		}
+		return "已移动 " + a["from"] + " → " + a["to"]
+
+	case "delete_path":
+		full, ok := safeJoin(root, a["path"])
+		if !ok || full == root {
+			return "错误：不允许"
+		}
+		if err := os.RemoveAll(full); err != nil {
+			return "错误：" + err.Error()
+		}
+		return "已删除 " + a["path"]
+	}
+	return "未知工具 " + name
+}
+
+// runAgent 跑一轮：模型可能连续调工具，最多 8 步
+func runAgent(key string, msgs []ChatMsg) ([]ChatMsg, []string) {
+	var trace []string
+	if len(msgs) == 0 || msgs[0].Role != "system" {
+		msgs = append([]ChatMsg{{Role: "system", Content: systemPrompt()}}, msgs...)
+	}
+
+	for step := 0; step < 8; step++ {
+		reply, err := callLLM(key, msgs)
+		if err != nil {
+			msgs = append(msgs, ChatMsg{Role: "assistant", Content: "调用模型失败：" + err.Error()})
+			return msgs, trace
+		}
+		msgs = append(msgs, *reply)
+		if len(reply.ToolCalls) == 0 {
+			return msgs, trace
+		}
+		for _, tc := range reply.ToolCalls {
+			out := execTool(tc.Function.Name, tc.Function.Arguments)
+			var argsShort = tc.Function.Arguments
+			if len(argsShort) > 120 {
+				argsShort = argsShort[:120] + "..."
+			}
+			trace = append(trace, fmt.Sprintf("%s(%s) → %s", tc.Function.Name, argsShort, firstLine(out)))
+			msgs = append(msgs, ChatMsg{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Content:    out,
+			})
+		}
+	}
+	msgs = append(msgs, ChatMsg{Role: "assistant", Content: "（工具调用次数达到上限，先停在这里）"})
+	return msgs, trace
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 120 {
+		s = s[:120] + "..."
+	}
+	return s
+}
