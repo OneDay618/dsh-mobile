@@ -108,6 +108,7 @@ func serve(port int) error {
 			"host": host, "goos": runtime.GOOS, "goarch": runtime.GOARCH,
 			"shell": shellPath(), "jbroot": findJBRoot(), "tools": tools, "uid": uid,
 			"mode": map[bool]string{true: "daemon(root)", false: "inline(sandboxed)"}[uid == 0],
+			"rootMode": uid == 0,
 			"time": time.Now().Format(time.RFC3339),
 		}
 		w.Header().Set("Content-Type", "application/json")

@@ -26,11 +26,19 @@ func homeDir() string {
 }
 
 // 把用户给的相对路径限制在 base 之内，防目录穿越
+func isRootMode() bool {
+	return os.Geteuid() == 0
+}
+
+// safeJoin：沙盒模式限制在 base 内；root 守护进程模式放开全盘
 func safeJoin(base, p string) (string, bool) {
 	if p == "" {
 		p = "/"
 	}
 	clean := filepath.Clean("/" + p)
+	if isRootMode() {
+		return clean, true
+	}
 	full := filepath.Join(base, clean)
 	if full != base && !strings.HasPrefix(full, base+string(os.PathSeparator)) {
 		return "", false

@@ -95,14 +95,14 @@ static const char *dsh_entitlements(void) {
     [self.web loadHTMLString:html baseURL:nil];
 }
 
-// 先看有没有 root 守护进程（deb 装的 dshd），有就直接用，没有就在本进程内起 Go 内核
+// 先看有没有 root 守护进程（deb 装的 dshd 监听 8766），有就直接用；没有就本进程起 Go 内核
 - (void)probeExternalWithRetry:(int)n {
-    if (n > 6) {
+    if (n > 8) {
         [self startInline];
         return;
     }
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
-        [NSURL URLWithString:@"http://127.0.0.1:8765/ping"]];
+        [NSURL URLWithString:@"http://127.0.0.1:8766/ping"]];
     req.timeoutInterval = 1.0;
     req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
 
@@ -115,9 +115,9 @@ static const char *dsh_entitlements(void) {
             if (body && [body containsString:@"ok"]) {
                 s.external = YES;
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    [s updateDiag:@"外部守护进程 (root)" ok:YES];
+                    [s updateDiag:@"root 守护进程 (全盘)" ok:YES];
                     s.uiLoaded = YES;
-                    [s loadUI];
+                    [s loadUIExternal];
                 });
             } else {
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)),
