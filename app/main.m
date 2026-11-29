@@ -179,6 +179,14 @@ static const char *dsh_entitlements(void) {
     [task resume];
 }
 
+- (void)loadUIExternal {
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
+        [NSURL URLWithString:@"http://127.0.0.1:8766/"]];
+    req.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    req.timeoutInterval = 15.0;
+    [self.web loadRequest:req];
+}
+
 - (void)loadUI {
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:
         [NSURL URLWithString:@"http://127.0.0.1:8765/"]];
@@ -203,7 +211,9 @@ static const char *dsh_entitlements(void) {
                                                                          inMode:UIDocumentPickerModeImport];
     }
     picker.delegate = self;
-    picker.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    if ([parameters respondsToSelector:NSSelectorFromString(@"allowsMultipleSelection")]) {
+        picker.allowsMultipleSelection = [[parameters valueForKey:@"allowsMultipleSelection"] boolValue];
+    }
     [self.window.rootViewController presentViewController:picker animated:YES completion:nil];
 }
 
