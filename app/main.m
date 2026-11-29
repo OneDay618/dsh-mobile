@@ -187,6 +187,75 @@ static const char *dsh_entitlements(void) {
     [self.web loadRequest:req];
 }
 
+
+#pragma mark - WKUIDelegate
+
+- (void)webView:(WKWebView *)webView
+    runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+    initiatedByFrame:(WKFrameInfo *)frame
+    completionHandler:(void (^)(NSArray<NSURL *> *URLs))completionHandler {
+    self.fileCompletion = completionHandler;
+    UIDocumentPickerViewController *picker = nil;
+    if (@available(iOS 14.0, *)) {
+        picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
+    } else {
+        picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.item"]
+                                                                         inMode:UIDocumentPickerModeImport];
+    }
+    picker.delegate = self;
+    picker.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    [self.window.rootViewController presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))completionHandler {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"DSH" message:message
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *x) { completionHandler(); }]];
+    [self.window.rootViewController presentViewController:a animated:YES completion:nil];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message
+    initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"DSH" message:message
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel
+                                         handler:^(UIAlertAction *x) { completionHandler(NO); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *x) { completionHandler(YES); }]];
+    [self.window.rootViewController presentViewController:a animated:YES completion:nil];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt
+    defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame
+    completionHandler:(void (^)(NSString *))completionHandler {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"DSH" message:prompt
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.text = defaultText; }];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel
+                                         handler:^(UIAlertAction *x) { completionHandler(nil); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault
+                                         handler:^(UIAlertAction *x) {
+        completionHandler(a.textFields.firstObject.text ?: @"");
+    }]];
+    [self.window.rootViewController presentViewController:a animated:YES completion:nil];
+}
+
+#pragma mark - UIDocumentPickerDelegate
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    void (^cb)(NSArray<NSURL *> *) = self.fileCompletion;
+    self.fileCompletion = nil;
+    if (cb) { cb(urls); }
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    void (^cb)(NSArray<NSURL *> *) = self.fileCompletion;
+    self.fileCompletion = nil;
+    if (cb) { cb(nil); }
+}
+
 @end
 
 const char *dsh_entitlements_str(void) {
