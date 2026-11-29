@@ -211,9 +211,7 @@ static const char *dsh_entitlements(void) {
                                                                          inMode:UIDocumentPickerModeImport];
     }
     picker.delegate = self;
-    if ([parameters respondsToSelector:NSSelectorFromString(@"allowsMultipleSelection")]) {
-        picker.allowsMultipleSelection = [[parameters valueForKey:@"allowsMultipleSelection"] boolValue];
-    }
+    picker.allowsMultipleSelection = NO;
     [self.window.rootViewController presentViewController:picker animated:YES completion:nil];
 }
 
