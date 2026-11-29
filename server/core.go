@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -20,8 +21,37 @@ func logf(format string, a ...interface{}) {
 	fmt.Printf(format+"\n", a...)
 }
 
+// findJBRoot 兼容 RootHide（.jbroot-XXXX 随机目录）、rootless（/var/jb）、rootful（/）
+func findJBRoot() string {
+	if v := os.Getenv("JBROOT"); v != "" {
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return strings.TrimRight(v, "/")
+		}
+	}
+	if m, _ := filepath.Glob("/var/containers/Bundle/Application/.jbroot-*"); len(m) > 0 {
+		return m[0]
+	}
+	if st, err := os.Stat("/var/jb"); err == nil && st.IsDir() {
+		return "/var/jb"
+	}
+	return ""
+}
+
+func jbBinPath() string {
+	r := findJBRoot()
+	if r == "" {
+		return "/usr/bin:/bin:/usr/sbin:/sbin"
+	}
+	return r + "/usr/bin:" + r + "/bin:" + r + "/usr/sbin:" + r + "/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+}
+
 func shellPath() string {
-	cands := []string{"/var/jb/usr/bin/sh", "/var/jb/bin/sh", "/bin/sh", "/usr/bin/sh"}
+	root := findJBRoot()
+	var cands []string
+	if root != "" {
+		cands = append(cands, root+"/usr/bin/sh", root+"/bin/sh", root+"/usr/bin/bash", root+"/bin/bash")
+	}
+	cands = append(cands, "/var/jb/usr/bin/sh", "/bin/sh", "/usr/bin/sh")
 	for _, p := range cands {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
@@ -34,7 +64,7 @@ func runShell(cmd string, timeout time.Duration) (string, int) {
 	sh := shellPath()
 	c := exec.Command(sh, "-c", cmd)
 	c.Env = append(os.Environ(),
-		"PATH=/var/jb/usr/bin:/var/jb/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+		"PATH="+jbBinPath(),
 		"HOME="+os.Getenv("HOME"),
 	)
 	out, err := c.CombinedOutput()
@@ -76,7 +106,7 @@ func serve(port int) error {
 		uid := os.Getuid()
 		resp := map[string]interface{}{
 			"host": host, "goos": runtime.GOOS, "goarch": runtime.GOARCH,
-			"shell": shellPath(), "tools": tools, "uid": uid,
+			"shell": shellPath(), "jbroot": findJBRoot(), "tools": tools, "uid": uid,
 			"mode": map[bool]string{true: "daemon(root)", false: "inline(sandboxed)"}[uid == 0],
 			"time": time.Now().Format(time.RFC3339),
 		}
